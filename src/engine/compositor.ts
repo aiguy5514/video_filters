@@ -59,30 +59,62 @@ export function getQuadrantRects(
   const gap = Math.max(0, (layout.gapPx / 1080) * width);
   const halfGap = gap / 2;
 
-  return [
-    { id: 'tl', x: 0, y: 0, w: Math.max(1, splitX - halfGap), h: Math.max(1, splitY - halfGap) },
-    {
-      id: 'tr',
-      x: splitX + halfGap,
-      y: 0,
-      w: Math.max(1, width - splitX - halfGap),
-      h: Math.max(1, splitY - halfGap),
-    },
-    {
-      id: 'bl',
-      x: 0,
-      y: splitY + halfGap,
-      w: Math.max(1, splitX - halfGap),
-      h: Math.max(1, height - splitY - halfGap),
-    },
-    {
-      id: 'br',
-      x: splitX + halfGap,
-      y: splitY + halfGap,
-      w: Math.max(1, width - splitX - halfGap),
-      h: Math.max(1, height - splitY - halfGap),
-    },
-  ];
+  switch (layout.layoutMode) {
+    case 'split-v':
+      return [
+        { id: 'tl', x: 0, y: 0, w: Math.max(1, splitX - halfGap), h: height },
+        { id: 'tr', x: splitX + halfGap, y: 0, w: Math.max(1, width - splitX - halfGap), h: height },
+      ];
+    case 'split-h':
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: Math.max(1, splitY - halfGap) },
+        { id: 'bl', x: 0, y: splitY + halfGap, w: width, h: Math.max(1, height - splitY - halfGap) },
+      ];
+    case 'triple-hero':
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: Math.max(1, splitY - halfGap) },
+        {
+          id: 'bl',
+          x: 0,
+          y: splitY + halfGap,
+          w: Math.max(1, splitX - halfGap),
+          h: Math.max(1, height - splitY - halfGap),
+        },
+        {
+          id: 'br',
+          x: splitX + halfGap,
+          y: splitY + halfGap,
+          w: Math.max(1, width - splitX - halfGap),
+          h: Math.max(1, height - splitY - halfGap),
+        },
+      ];
+    case '2x2':
+    default:
+      return [
+        { id: 'tl', x: 0, y: 0, w: Math.max(1, splitX - halfGap), h: Math.max(1, splitY - halfGap) },
+        {
+          id: 'tr',
+          x: splitX + halfGap,
+          y: 0,
+          w: Math.max(1, width - splitX - halfGap),
+          h: Math.max(1, splitY - halfGap),
+        },
+        {
+          id: 'bl',
+          x: 0,
+          y: splitY + halfGap,
+          w: Math.max(1, splitX - halfGap),
+          h: Math.max(1, height - splitY - halfGap),
+        },
+        {
+          id: 'br',
+          x: splitX + halfGap,
+          y: splitY + halfGap,
+          w: Math.max(1, width - splitX - halfGap),
+          h: Math.max(1, height - splitY - halfGap),
+        },
+      ];
+  }
 }
 
 export function getQuadrantAtPoint(
@@ -94,10 +126,19 @@ export function getQuadrantAtPoint(
 ): QuadrantId {
   const sx = width * layout.splitX;
   const sy = height * layout.splitY;
-  if (y < sy) {
-    return x < sx ? 'tl' : 'tr';
+  switch (layout.layoutMode) {
+    case 'split-v':
+      return x < sx ? 'tl' : 'tr';
+    case 'split-h':
+      return y < sy ? 'tl' : 'bl';
+    case 'triple-hero':
+      if (y < sy) return 'tl';
+      return x < sx ? 'bl' : 'br';
+    case '2x2':
+    default:
+      if (y < sy) return x < sx ? 'tl' : 'tr';
+      return x < sx ? 'bl' : 'br';
   }
-  return x < sx ? 'bl' : 'br';
 }
 
 export function resolveAnchorPoint(
@@ -366,23 +407,34 @@ export function renderFrame(
   if (options?.drawGuides) {
     const sx = outputW * state.layout.splitX;
     const sy = outputH * state.layout.splitY;
+    const mode = state.layout.layoutMode;
 
     ctx.save();
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
     ctx.lineWidth = Math.max(1, outputW * 0.0025);
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.moveTo(sx, 0);
-    ctx.lineTo(sx, outputH);
-    ctx.moveTo(0, sy);
-    ctx.lineTo(outputW, sy);
+    if (mode !== 'split-h') {
+      ctx.moveTo(sx, mode === 'triple-hero' ? sy : 0);
+      ctx.lineTo(sx, outputH);
+    }
+    if (mode !== 'split-v') {
+      ctx.moveTo(0, sy);
+      ctx.lineTo(outputW, sy);
+    }
     ctx.stroke();
 
     // Center crosshair dot
     ctx.setLineDash([]);
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(4, outputW * 0.01), 0, Math.PI * 2);
+    ctx.arc(
+      mode === 'split-h' ? outputW / 2 : sx,
+      mode === 'split-v' ? outputH / 2 : sy,
+      Math.max(4, outputW * 0.01),
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
     ctx.restore();
   }

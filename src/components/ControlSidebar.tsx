@@ -24,20 +24,25 @@ import type {
 import {
   EMOJI_PRESET_CHIPS,
   FILTER_PRESETS,
-  LAYOUT_PRESETS,
+  LAYOUT_MODE_OPTIONS,
   QUADRANT_LABELS,
+  VARIATION_PRESETS,
+  getActiveQuadrantIds,
+  getTwinPair,
 } from '../presets/frame2x2';
 
 interface ControlSidebarProps {
   state: EditorState;
+  activeVariationId: string;
+  activeVariationModified: boolean;
   activeQuadrant: QuadrantId;
   trackerStatus: TrackerStatus;
   onSelectQuadrant: (id: QuadrantId) => void;
   onUpdateQuadrant: (id: QuadrantId, patch: Partial<QuadrantConfig>) => void;
   onToggleLinkLipTwins: () => void;
   onResetQuadrant: (id: QuadrantId) => void;
-  onResetAll: () => void;
-  onApplyLayoutPreset: (presetId: string) => void;
+  onResetVariation: () => void;
+  onSelectVariation: (id: string) => void;
   onUpdateLayout: (patch: Partial<EditorState['layout']>) => void;
   onApplyFilterPreset: (presetId: FilterPresetId) => void;
   onUpdateFilter: (patch: Partial<FilterConfig>) => void;
@@ -109,14 +114,16 @@ function SliderRow({
 
 export function ControlSidebar({
   state,
+  activeVariationId,
+  activeVariationModified,
   activeQuadrant,
   trackerStatus,
   onSelectQuadrant,
   onUpdateQuadrant,
   onToggleLinkLipTwins,
   onResetQuadrant,
-  onResetAll,
-  onApplyLayoutPreset,
+  onResetVariation,
+  onSelectVariation,
   onUpdateLayout,
   onApplyFilterPreset,
   onUpdateFilter,
@@ -125,11 +132,43 @@ export function ControlSidebar({
   onRedetect,
 }: ControlSidebarProps) {
   const [activeTab, setActiveTab] = useState<TabId>('framing');
-  const q = state.quadrants[activeQuadrant];
-  const isLipTwin = activeQuadrant === 'tr' || activeQuadrant === 'bl';
+  const activeIds = getActiveQuadrantIds(state.layout.layoutMode);
+  const safeActiveQuadrant = activeIds.includes(activeQuadrant) ? activeQuadrant : activeIds[0];
+  const q = state.quadrants[safeActiveQuadrant];
+  const twinPair = getTwinPair(state.layout.layoutMode);
+  const isLipTwin = twinPair ? twinPair.includes(safeActiveQuadrant) : false;
+  const activeVariation =
+    VARIATION_PRESETS.find((v) => v.id === activeVariationId) ?? VARIATION_PRESETS[0];
 
   return (
     <aside className="flex w-full flex-col border-t border-white/[0.08] bg-[#121218] lg:h-full lg:min-h-0 lg:w-[332px] lg:shrink-0 lg:border-l lg:border-t-0">
+      {/* Active variation indicator bar */}
+      <div className="flex items-center justify-between border-b border-white/[0.06] bg-black/20 px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: activeVariation.swatchColor }}
+          />
+          <span className="truncate text-xs font-semibold text-white">{activeVariation.name}</span>
+          {activeVariationModified && (
+            <span className="shrink-0 rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-300">
+              Edited
+            </span>
+          )}
+        </div>
+        {activeVariationModified && (
+          <button
+            type="button"
+            onClick={onResetVariation}
+            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-zinc-400 transition hover:text-amber-300"
+            title="Reset only this variation back to its defaults"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Reset
+          </button>
+        )}
+      </div>
+
       {/* Tabs */}
       <div className="grid grid-cols-4 border-b border-white/[0.08] p-1.5">
         {TABS.map((tab) => {
@@ -154,35 +193,41 @@ export function ControlSidebar({
       </div>
 
       {/* Panel body */}
-      <div className="studio-scroll flex-1 overflow-y-auto p-4 space-y-5">
+      <div className="studio-scroll flex-1 space-y-5 overflow-y-auto p-4">
         {activeTab === 'framing' && (
           <>
-            {/* Interactive 2x2 tile selector */}
+            {/* Interactive tile selector tailored to current layout mode */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Select Quadrant
+                  Select Tile
                 </span>
                 <button
                   type="button"
-                  onClick={onResetAll}
+                  onClick={onResetVariation}
                   className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition hover:text-amber-300"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Reset all
+                  Reset variation
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/30 p-1.5">
-                {(['tl', 'tr', 'bl', 'br'] as QuadrantId[]).map((id) => {
+                {activeIds.map((id) => {
                   const tile = state.quadrants[id];
-                  const selected = activeQuadrant === id;
-                  const paired = state.linkLipTwins && isLipTwin && (id === 'tr' || id === 'bl');
+                  const selected = safeActiveQuadrant === id;
+                  const paired =
+                    state.linkLipTwins && isLipTwin && twinPair ? twinPair.includes(id) : false;
+                  const spanFull =
+                    (state.layout.layoutMode === 'triple-hero' && id === 'tl') ||
+                    state.layout.layoutMode === 'split-h';
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => onSelectQuadrant(id)}
                       className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left transition ${
+                        spanFull ? 'col-span-2' : ''
+                      } ${
                         selected
                           ? 'border-amber-400/70 bg-amber-400/15 text-white'
                           : paired
@@ -205,34 +250,40 @@ export function ControlSidebar({
               </div>
             </div>
 
-            {/* Link TR & BL lips toggle */}
-            <button
-              type="button"
-              onClick={onToggleLinkLipTwins}
-              className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
-                state.linkLipTwins
-                  ? 'border-amber-400/35 bg-amber-400/10 text-amber-200'
-                  : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                {state.linkLipTwins ? <Link2 className="h-3.5 w-3.5" /> : <Unlink2 className="h-3.5 w-3.5" />}
-                Link lip twins (TR ↔ BL)
-              </span>
-              <span className="text-[10px] uppercase tracking-wider opacity-80">
-                {state.linkLipTwins ? 'On' : 'Off'}
-              </span>
-            </button>
+            {/* Link paired lip twins toggle */}
+            {twinPair && (
+              <button
+                type="button"
+                onClick={onToggleLinkLipTwins}
+                className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+                  state.linkLipTwins
+                    ? 'border-amber-400/35 bg-amber-400/10 text-amber-200'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  {state.linkLipTwins ? (
+                    <Link2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Unlink2 className="h-3.5 w-3.5" />
+                  )}
+                  Link lip twins ({twinPair[0].toUpperCase()} ↔ {twinPair[1].toUpperCase()})
+                </span>
+                <span className="text-[10px] uppercase tracking-wider opacity-80">
+                  {state.linkLipTwins ? 'On' : 'Off'}
+                </span>
+              </button>
+            )}
 
             {/* Anchor mode */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-300">
-                  {QUADRANT_LABELS[activeQuadrant]} Target
+                  {QUADRANT_LABELS[safeActiveQuadrant]} Target
                 </span>
                 <button
                   type="button"
-                  onClick={() => onResetQuadrant(activeQuadrant)}
+                  onClick={() => onResetQuadrant(safeActiveQuadrant)}
                   className="text-[11px] text-zinc-500 transition hover:text-amber-300"
                 >
                   Reset tile
@@ -243,10 +294,10 @@ export function ControlSidebar({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => onUpdateQuadrant(activeQuadrant, { anchorMode: opt.id })}
+                    onClick={() => onUpdateQuadrant(safeActiveQuadrant, { anchorMode: opt.id })}
                     className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
                       q.anchorMode === opt.id
-                        ? 'bg-zinc-100 text-zinc-950 shadow-sm'
+                        ? 'bg-amber-400 font-semibold text-zinc-950 shadow-sm'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
@@ -265,7 +316,7 @@ export function ControlSidebar({
                 min={1}
                 max={4.5}
                 step={0.02}
-                onChange={(zoom) => onUpdateQuadrant(activeQuadrant, { zoom })}
+                onChange={(zoom) => onUpdateQuadrant(safeActiveQuadrant, { zoom })}
               />
               <SliderRow
                 label="Pan X"
@@ -274,7 +325,7 @@ export function ControlSidebar({
                 min={-0.45}
                 max={0.45}
                 step={0.005}
-                onChange={(offsetX) => onUpdateQuadrant(activeQuadrant, { offsetX })}
+                onChange={(offsetX) => onUpdateQuadrant(safeActiveQuadrant, { offsetX })}
               />
               <SliderRow
                 label="Pan Y"
@@ -283,7 +334,7 @@ export function ControlSidebar({
                 min={-0.45}
                 max={0.45}
                 step={0.005}
-                onChange={(offsetY) => onUpdateQuadrant(activeQuadrant, { offsetY })}
+                onChange={(offsetY) => onUpdateQuadrant(safeActiveQuadrant, { offsetY })}
               />
             </div>
 
@@ -301,7 +352,7 @@ export function ControlSidebar({
                     <button
                       key={deg}
                       type="button"
-                      onClick={() => onUpdateQuadrant(activeQuadrant, { rotationDeg: deg })}
+                      onClick={() => onUpdateQuadrant(safeActiveQuadrant, { rotationDeg: deg })}
                       className={`rounded-lg border py-1.5 font-mono text-[11px] transition ${
                         q.rotationDeg === deg
                           ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
@@ -319,7 +370,7 @@ export function ControlSidebar({
                   step={1}
                   value={q.rotationDeg}
                   onChange={(e) =>
-                    onUpdateQuadrant(activeQuadrant, { rotationDeg: Number(e.target.value) })
+                    onUpdateQuadrant(safeActiveQuadrant, { rotationDeg: Number(e.target.value) })
                   }
                   className="studio-slider mt-1"
                 />
@@ -328,7 +379,7 @@ export function ControlSidebar({
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => onUpdateQuadrant(activeQuadrant, { flipX: !q.flipX })}
+                  onClick={() => onUpdateQuadrant(safeActiveQuadrant, { flipX: !q.flipX })}
                   className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition ${
                     q.flipX
                       ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
@@ -340,7 +391,7 @@ export function ControlSidebar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onUpdateQuadrant(activeQuadrant, { flipY: !q.flipY })}
+                  onClick={() => onUpdateQuadrant(safeActiveQuadrant, { flipY: !q.flipY })}
                   className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition ${
                     q.flipY
                       ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
@@ -357,11 +408,11 @@ export function ControlSidebar({
 
         {activeTab === 'track' && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 space-y-3">
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-white">Auto Face &amp; Lip Detection</p>
-                  <p className="text-[11px] text-zinc-500">Runs locally via MediaPipe WASM</p>
+                  <p className="text-[11px] text-zinc-500">Shared across all variations</p>
                 </div>
                 <button
                   type="button"
@@ -406,7 +457,7 @@ export function ControlSidebar({
 
               <p className="text-[11px] leading-relaxed text-zinc-400">
                 {state.tracking.mode === 'locked'
-                  ? 'Detects face & lips once and locks every quadrant in place with zero camera jitter — matches the reference screenshot.'
+                  ? 'Detects face & lips once and locks coordinates for zero camera jitter across every variation.'
                   : 'Follows head and lip movement smoothly across the clip during playback and export.'}
               </p>
 
@@ -438,9 +489,9 @@ export function ControlSidebar({
               {trackerStatus === 'detected' && 'Face landmarks locked cleanly.'}
               {trackerStatus === 'loading' && 'Loading MediaPipe Face Landmarker model…'}
               {trackerStatus === 'fallback' &&
-                'No face detected on scanned frames — drag any quadrant directly to position it manually.'}
+                'No face detected on scanned frames — drag any tile directly to position it manually.'}
               {trackerStatus === 'error' &&
-                'Model unavailable offline — drag any quadrant manually to frame your video.'}
+                'Model unavailable offline — drag any tile manually to frame your video.'}
               {(trackerStatus === 'idle' || trackerStatus === 'ready') && 'Ready to detect.'}
             </div>
           </div>
@@ -448,30 +499,56 @@ export function ControlSidebar({
 
         {activeTab === 'look' && (
           <div className="space-y-5">
-            {/* Layout Presets */}
+            {/* Variation quick switcher */}
             <div className="space-y-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Layout Preset
+                Active Variation
               </span>
-              <div className="space-y-1.5">
-                {LAYOUT_PRESETS.map((preset) => {
-                  const active = state.layout.presetId === preset.id;
+              <div className="grid grid-cols-2 gap-1.5">
+                {VARIATION_PRESETS.map((preset) => {
+                  const active = activeVariationId === preset.id;
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => onApplyLayoutPreset(preset.id)}
-                      className={`flex w-full flex-col rounded-xl border px-3 py-2.5 text-left transition ${
+                      onClick={() => onSelectVariation(preset.id)}
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
                         active
                           ? 'border-amber-400/60 bg-amber-400/12 text-white'
                           : 'border-white/[0.07] bg-white/[0.02] text-zinc-300 hover:border-white/15'
                       }`}
                     >
-                      <span className="text-xs font-semibold">{preset.label}</span>
-                      <span className="text-[11px] text-zinc-500">{preset.description}</span>
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: preset.swatchColor }}
+                      />
+                      <span className="truncate text-[11px] font-semibold">{preset.name}</span>
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Layout Structure */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Layout Structure
+              </span>
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-black/30 p-1">
+                {LAYOUT_MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateLayout({ layoutMode: opt.id })}
+                    className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
+                      state.layout.layoutMode === opt.id
+                        ? 'bg-amber-400 font-semibold text-zinc-950'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -488,7 +565,7 @@ export function ControlSidebar({
                     onClick={() => onUpdateLayout({ aspectRatio: opt.id })}
                     className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
                       state.layout.aspectRatio === opt.id
-                        ? 'bg-zinc-100 text-zinc-950'
+                        ? 'bg-amber-400 font-semibold text-zinc-950'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
@@ -631,11 +708,11 @@ export function ControlSidebar({
 
         {activeTab === 'overlay' && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 space-y-3">
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold text-white">Center Overlay</p>
-                  <p className="text-[11px] text-zinc-500">Optional emoji or caption at center seam</p>
+                  <p className="text-[11px] text-zinc-500">Saved per variation</p>
                 </div>
                 <button
                   type="button"
@@ -696,15 +773,15 @@ export function ControlSidebar({
                       onChange={(e) => onUpdateOverlay({ caption: e.target.value })}
                       placeholder="Add short text above center…"
                       maxLength={60}
-                      className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-amber-400/60"
+                      className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white outline-none placeholder:text-zinc-600 focus:border-amber-400/60"
                     />
                   </div>
                 </div>
               )}
             </div>
             <p className="text-[11px] leading-relaxed text-zinc-500">
-              By default, overlays are off so your exported video stays completely clean with no
-              watermarks or UI chrome.
+              Overlays are saved independently for each variation and stay off by default so exports
+              are clean.
             </p>
           </div>
         )}

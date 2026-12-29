@@ -1,5 +1,7 @@
 export type QuadrantId = 'tl' | 'tr' | 'bl' | 'br';
 
+export type LayoutMode = '2x2' | 'split-v' | 'split-h' | 'triple-hero';
+
 export type AnchorMode = 'full' | 'lips' | 'face' | 'manual';
 
 export type AspectRatioOption = '9:16' | '4:5' | '1:1' | 'source';
@@ -24,6 +26,7 @@ export interface QuadrantConfig {
 
 export interface LayoutConfig {
   presetId: string;
+  layoutMode: LayoutMode;
   aspectRatio: AspectRatioOption;
   splitX: number; // 0.25..0.75
   splitY: number; // 0.25..0.75
@@ -76,12 +79,15 @@ export interface VideoMetadata {
   hasAudio: boolean;
 }
 
-export interface EditorState {
+export interface VariationSettings {
   layout: LayoutConfig;
   quadrants: Record<QuadrantId, QuadrantConfig>;
   linkLipTwins: boolean;
   filter: FilterConfig;
   overlay: OverlayConfig;
+}
+
+export interface EditorState extends VariationSettings {
   tracking: TrackingConfig;
   exportResolution: ExportResolution;
   showGuides: boolean;
