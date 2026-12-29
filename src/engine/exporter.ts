@@ -320,6 +320,7 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
         currentAnchors,
         width,
         height,
+        { timeSec },
       );
 
       const timestampUs = Math.round((i / fps) * 1_000_000);
@@ -536,7 +537,17 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
         }
       }
 
-      renderFrame(ctx, hiddenVideo, videoMeta.width, videoMeta.height, state, currentAnchors, width, height);
+      renderFrame(
+        ctx,
+        hiddenVideo,
+        videoMeta.width,
+        videoMeta.height,
+        state,
+        currentAnchors,
+        width,
+        height,
+        { timeSec: t },
+      );
 
       const frac = Math.min(1, t / duration);
       const elapsed = (performance.now() - startWall) / 1000;

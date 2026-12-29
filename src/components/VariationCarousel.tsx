@@ -26,6 +26,61 @@ function MiniLayoutIcon({
     gapPx > 0 ? { backgroundColor: dividerColor } : { backgroundColor: 'rgba(255,255,255,0.2)' };
 
   switch (mode) {
+    case 'vhs-cam':
+      return (
+        <div className="relative flex h-10 w-7 flex-col justify-between overflow-hidden rounded-md bg-zinc-900 p-[2.5px] ring-1 ring-white/25">
+          <div className="flex items-center justify-between">
+            <span className="h-[3px] w-[3px] rounded-full bg-red-500 shadow-[0_0_4px_#ef4444]" />
+            <span className="text-[5px] font-bold leading-none text-zinc-200">REC</span>
+          </div>
+          <div className="space-y-[2px] opacity-35">
+            <div className="h-[1px] w-full bg-white" />
+            <div className="h-[1px] w-full bg-white" />
+            <div className="h-[1px] w-full bg-white" />
+          </div>
+          <span className="self-end text-[5px] font-mono leading-none text-amber-400">VHS</span>
+        </div>
+      );
+    case 'kirakira':
+      return (
+        <div className={`relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br ${accentGradient} ring-1 ring-white/25`}>
+          <svg viewBox="0 0 24 24" className="h-5 w-5 drop-shadow">
+            <path d="M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1z" fill="#fffef2" />
+            <path d="M19 3l.8 2.2L22 6l-2.2.8L19 9l-.8-2.2L16 6l2.2-.8z" fill="#fef08a" />
+          </svg>
+        </div>
+      );
+    case 'disposable':
+      return (
+        <div className="relative flex h-10 w-7 items-end justify-end overflow-hidden rounded-md bg-gradient-to-tr from-orange-600 via-amber-500/70 to-stone-900 p-[2.5px] ring-1 ring-white/25">
+          <span className="font-mono text-[5px] font-bold leading-none text-orange-200 drop-shadow">
+            '26
+          </span>
+        </div>
+      );
+    case 'y2k-blush':
+      return (
+        <div className={`relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br ${accentGradient} ring-1 ring-white/25`}>
+          <span className="text-xs leading-none drop-shadow">🦋</span>
+          <span className="absolute bottom-[6px] left-[4px] h-2 w-2 rounded-full bg-rose-400/80 blur-[1px]" />
+          <span className="absolute bottom-[6px] right-[4px] h-2 w-2 rounded-full bg-rose-400/80 blur-[1px]" />
+        </div>
+      );
+    case 'fisheye':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-zinc-950 ring-1 ring-white/25">
+          <div className={`h-6 w-6 rounded-full bg-gradient-to-tr ${accentGradient} ring-2 ring-indigo-300/60`} />
+        </div>
+      );
+    case 'booth-4':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[1.5px] overflow-hidden rounded-md bg-stone-100 p-[2px] pb-[4px] ring-1 ring-white/25">
+          <div className="flex-1 rounded-[1px] bg-zinc-700" />
+          <div className="flex-1 rounded-[1px] bg-zinc-600" />
+          <div className="flex-1 rounded-[1px] bg-zinc-700" />
+          <div className="flex-1 rounded-[1px] bg-zinc-500" />
+        </div>
+      );
     case 'film-strip':
       return (
         <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-stone-950 ring-1 ring-white/20">

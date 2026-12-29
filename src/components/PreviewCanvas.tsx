@@ -94,6 +94,7 @@ export function PreviewCanvas({
       {
         highlightQuadrant: hoveredQuadrant ?? (draggingMode === 'pan' ? activeQuadrant : null),
         drawGuides: state.showGuides || draggingMode === 'split',
+        timeSec: video.currentTime || 0,
       },
     );
   }, [

@@ -120,6 +120,8 @@ export class FaceAnchorTracker {
       const noseTip = landmarks[1];
       const forehead = landmarks[10];
       const chin = landmarks[152];
+      const leftCheek = avgPoints(landmarks, [117, 50, 123, 205]);
+      const rightCheek = avgPoints(landmarks, [346, 280, 352, 425]);
 
       const eyesMid = {
         x: (leftEye.x + rightEye.x) / 2,
@@ -137,6 +139,10 @@ export class FaceAnchorTracker {
         detected: true,
         lips: { x: clamp01(lips.x), y: clamp01(lips.y) },
         face: { x: clamp01(faceCenter.x), y: clamp01(faceCenter.y) },
+        leftCheek: { x: clamp01(leftCheek.x), y: clamp01(leftCheek.y) },
+        rightCheek: { x: clamp01(rightCheek.x), y: clamp01(rightCheek.y) },
+        leftEye: { x: clamp01(leftEye.x), y: clamp01(leftEye.y) },
+        rightEye: { x: clamp01(rightEye.x), y: clamp01(rightEye.y) },
         faceHeight,
         sampledAt: sampledAtSec,
       };
@@ -217,6 +223,11 @@ export function smoothAnchors(
 ): FaceAnchors {
   if (!prev.detected) return next;
   const a = Math.max(0.05, Math.min(1, alpha));
+  const lerpPt = (
+    p: { x: number; y: number } | undefined,
+    n: { x: number; y: number } | undefined,
+  ) => (p && n ? { x: p.x + (n.x - p.x) * a, y: p.y + (n.y - p.y) * a } : n ?? p);
+
   return {
     detected: true,
     lips: {
@@ -227,6 +238,10 @@ export function smoothAnchors(
       x: prev.face.x + (next.face.x - prev.face.x) * a,
       y: prev.face.y + (next.face.y - prev.face.y) * a,
     },
+    leftCheek: lerpPt(prev.leftCheek, next.leftCheek),
+    rightCheek: lerpPt(prev.rightCheek, next.rightCheek),
+    leftEye: lerpPt(prev.leftEye, next.leftEye),
+    rightEye: lerpPt(prev.rightEye, next.rightEye),
     faceHeight: prev.faceHeight + (next.faceHeight - prev.faceHeight) * a,
     sampledAt: next.sampledAt,
   };

@@ -8,6 +8,7 @@ import type {
   QuadrantId,
   QuadrantRect,
 } from '../types/editor';
+import { renderFisheyeFrame } from './fisheye';
 
 export function getOutputDimensions(
   aspectRatio: AspectRatioOption,
@@ -156,6 +157,26 @@ export function getQuadrantRects(
         { id: 'tl', x: (width - size) / 2, y: (height - size) / 2, w: size, h: size },
       ];
     }
+    case 'vhs-cam':
+    case 'kirakira':
+    case 'disposable':
+    case 'y2k-blush':
+    case 'fisheye':
+      return [{ id: 'tl', x: 0, y: 0, w: width, h: height }];
+    case 'booth-4': {
+      const padX = Math.round(width * 0.085);
+      const padTop = Math.round(height * 0.042);
+      const padBottom = Math.round(height * 0.085);
+      const innerGap = Math.max(gap, height * 0.015);
+      const frameW = Math.max(1, width - padX * 2);
+      const frameH = Math.max(1, (height - padTop - padBottom - innerGap * 3) / 4);
+      return [
+        { id: 'tl', x: padX, y: padTop, w: frameW, h: frameH },
+        { id: 'tr', x: padX, y: padTop + frameH + innerGap, w: frameW, h: frameH },
+        { id: 'bl', x: padX, y: padTop + (frameH + innerGap) * 2, w: frameW, h: frameH },
+        { id: 'br', x: padX, y: padTop + (frameH + innerGap) * 3, w: frameW, h: frameH },
+      ];
+    }
     case 'diagonal':
       return [
         { id: 'tl', x: 0, y: 0, w: width, h: height },
@@ -207,7 +228,19 @@ export function getQuadrantAtPoint(
     case 'split-h':
       return y < sy ? 'tl' : 'bl';
     case 'center-heart':
+    case 'vhs-cam':
+    case 'kirakira':
+    case 'disposable':
+    case 'y2k-blush':
+    case 'fisheye':
       return 'tl';
+    case 'booth-4': {
+      const f = y / height;
+      if (f < 0.25) return 'tl';
+      if (f < 0.5) return 'tr';
+      if (f < 0.75) return 'bl';
+      return 'br';
+    }
     case 'diagonal': {
       // Diagonal line from (0, sy + height*0.24) to (width, sy - height*0.24)
       const yLine = sy + height * 0.24 - (x / width) * height * 0.48;
@@ -514,6 +547,273 @@ function drawViewfinderBrackets(
   ctx.restore();
 }
 
+function drawStarburst(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  rotation: number,
+  alpha: number,
+): void {
+  if (alpha <= 0.02 || radius <= 1) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = Math.min(1, alpha);
+
+  // Soft diamond halo
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 0.7);
+  glow.addColorStop(0, 'rgba(255, 252, 232, 0.95)');
+  glow.addColorStop(0.35, 'rgba(255, 235, 180, 0.45)');
+  glow.addColorStop(1, 'rgba(255, 235, 180, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sharp 4-point KiraKira diamond rays
+  ctx.fillStyle = '#fffef2';
+  ctx.beginPath();
+  const inner = radius * 0.14;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const mid = a + Math.PI / 4;
+    if (i === 0) ctx.moveTo(Math.cos(a) * radius, Math.sin(a) * radius);
+    else ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+    ctx.lineTo(Math.cos(mid) * inner, Math.sin(mid) * inner);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function formatVhsTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+function formatDateStamp(style: 'vhs' | 'disposable'): string {
+  const d = new Date();
+  const yy = String(d.getFullYear()).slice(-2);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  if (style === 'disposable') return `'${yy} ${mm} ${dd}`;
+  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  return `${months[d.getMonth()]} ${dd} ${d.getFullYear()}`;
+}
+
+function drawVhsOverlay(
+  ctx: CanvasRenderingContext2D,
+  outputW: number,
+  outputH: number,
+  t: number,
+): void {
+  const s = outputW / 1080;
+
+  // Horizontal CRT scanlines
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  const step = Math.max(3, Math.round(5 * s));
+  for (let y = 0; y < outputH; y += step) {
+    ctx.fillRect(0, y, outputW, Math.max(1, Math.round(1.5 * s)));
+  }
+
+  // Soft animated VHS tracking bar
+  const barY = ((t * 0.22) % 1.35 - 0.15) * outputH;
+  const barGrad = ctx.createLinearGradient(0, barY - 40 * s, 0, barY + 40 * s);
+  barGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  barGrad.addColorStop(0.5, 'rgba(255,255,255,0.16)');
+  barGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(0, barY - 40 * s, outputW, 80 * s);
+
+  // Subtle bottom tape static noise band
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+  for (let i = 0; i < 6; i++) {
+    const sy = outputH - (6 + i * 5) * s;
+    const sw = (0.35 + ((Math.sin(t * 23 + i * 4.1) + 1) * 0.32)) * outputW;
+    ctx.fillRect(0, sy, sw, 2 * s);
+  }
+
+  // Camcorder OSD HUD
+  const fontSz = Math.round(42 * s);
+  ctx.font = `700 ${fontSz}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  ctx.shadowColor = 'rgba(0,0,0,0.85)';
+  ctx.shadowBlur = 8 * s;
+
+  // PLAY ▸ top-left
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('PLAY ▸', 54 * s, 58 * s);
+  ctx.font = `600 ${Math.round(30 * s)}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  ctx.fillText('SP', 58 * s, 112 * s);
+
+  // Blinking ● REC top-right
+  const recOn = Math.floor(t * 2) % 2 === 0;
+  if (recOn) {
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(outputW - 178 * s, 80 * s, 13 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `700 ${fontSz}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  ctx.textAlign = 'right';
+  ctx.fillText('REC', outputW - 56 * s, 58 * s);
+
+  // Running timecode bottom-left & orange date bottom-right
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `600 ${Math.round(36 * s)}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  ctx.fillText(formatVhsTime(t), 54 * s, outputH - 64 * s);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText(formatDateStamp('vhs'), outputW - 54 * s, outputH - 64 * s);
+  ctx.restore();
+}
+
+function drawDisposableOverlay(
+  ctx: CanvasRenderingContext2D,
+  outputW: number,
+  outputH: number,
+): void {
+  const s = outputW / 1080;
+  ctx.save();
+
+  // Warm orange-red edge light leaks (iconic Huji / Kodak FunSaver vibe)
+  ctx.globalCompositeOperation = 'screen';
+  const leakLeft = ctx.createRadialGradient(
+    outputW * 0.02,
+    outputH * 0.42,
+    outputW * 0.02,
+    outputW * 0.08,
+    outputH * 0.45,
+    outputW * 0.56,
+  );
+  leakLeft.addColorStop(0, 'rgba(255, 115, 45, 0.55)');
+  leakLeft.addColorStop(0.45, 'rgba(255, 150, 70, 0.22)');
+  leakLeft.addColorStop(1, 'rgba(255, 100, 30, 0)');
+  ctx.fillStyle = leakLeft;
+  ctx.fillRect(0, 0, outputW, outputH);
+
+  const leakCorner = ctx.createRadialGradient(
+    outputW * 0.96,
+    outputH * 0.14,
+    outputW * 0.01,
+    outputW * 0.92,
+    outputH * 0.18,
+    outputW * 0.44,
+  );
+  leakCorner.addColorStop(0, 'rgba(255, 70, 45, 0.42)');
+  leakCorner.addColorStop(0.5, 'rgba(255, 175, 90, 0.14)');
+  leakCorner.addColorStop(1, 'rgba(255, 100, 40, 0)');
+  ctx.fillStyle = leakCorner;
+  ctx.fillRect(0, 0, outputW, outputH);
+
+  // Subtle flash vignette
+  ctx.globalCompositeOperation = 'source-over';
+  const vg = ctx.createRadialGradient(
+    outputW / 2,
+    outputH / 2,
+    outputW * 0.3,
+    outputW / 2,
+    outputH / 2,
+    outputH * 0.65,
+  );
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(20, 12, 8, 0.48)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, outputW, outputH);
+
+  // Iconic glowing orange LED date stamp bottom-right
+  ctx.font = `700 ${Math.round(46 * s)}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.shadowColor = 'rgba(255, 95, 25, 0.92)';
+  ctx.shadowBlur = 16 * s;
+  ctx.fillStyle = '#ff8c42';
+  ctx.fillText(formatDateStamp('disposable'), outputW - 64 * s, outputH - 72 * s);
+  ctx.restore();
+}
+
+function drawBlushAndButterflies(
+  ctx: CanvasRenderingContext2D,
+  outputW: number,
+  outputH: number,
+  anchors: FaceAnchors,
+  t: number,
+): void {
+  const s = outputW / 1080;
+
+  // Map face cheek positions directly to canvas coords
+  const lCheek = anchors.leftCheek ?? { x: anchors.face.x - 0.14, y: anchors.face.y + 0.05 };
+  const rCheek = anchors.rightCheek ?? { x: anchors.face.x + 0.14, y: anchors.face.y + 0.05 };
+  const blushR = Math.max(46 * s, anchors.faceHeight * outputW * 0.24);
+
+  const paintBlush = (cx: number, cy: number, rx: number, alpha: number) => {
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx);
+    g.addColorStop(0, `rgba(255, 110, 145, ${alpha})`);
+    g.addColorStop(0.55, `rgba(255, 145, 165, ${alpha * 0.45})`);
+    g.addColorStop(1, 'rgba(255, 145, 165, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  paintBlush(lCheek.x * outputW, lCheek.y * outputH, blushR, 0.72);
+  paintBlush(rCheek.x * outputW, rCheek.y * outputH, blushR, 0.72);
+  // Cute bridge blush connecting cheeks across nose
+  paintBlush(
+    ((lCheek.x + rCheek.x) / 2) * outputW,
+    ((lCheek.y + rCheek.y) / 2 - 0.015) * outputH,
+    blushR * 0.65,
+    0.45,
+  );
+
+  // Delicate animated floating butterflies around head
+  const headX = anchors.face.x * outputW;
+  const headY = Math.max(outputH * 0.18, (anchors.face.y - 0.18) * outputH);
+  const spread = outputW * 0.34;
+  const flakes = [
+    { ox: -0.92, oy: -0.05, sz: 62, speed: 1.4, phase: 0.2, glyph: '🦋' },
+    { ox: 0.88, oy: -0.22, sz: 54, speed: 1.15, phase: 1.8, glyph: '🦋' },
+    { ox: -0.35, oy: -0.52, sz: 46, speed: 1.6, phase: 3.1, glyph: '🦋' },
+    { ox: 0.42, oy: 0.14, sz: 38, speed: 1.3, phase: 4.5, glyph: '✨' },
+    { ox: -0.58, oy: 0.22, sz: 34, speed: 1.5, phase: 2.2, glyph: '🤍' },
+  ];
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(255, 210, 235, 0.6)';
+  ctx.shadowBlur = 14 * s;
+  for (const f of flakes) {
+    const bobX = Math.sin(t * f.speed + f.phase) * 14 * s;
+    const bobY = Math.cos(t * f.speed * 0.8 + f.phase) * 18 * s;
+    const tilt = Math.sin(t * f.speed * 1.4 + f.phase) * 0.16;
+    const px = headX + f.ox * spread + bobX;
+    const py = headY + f.oy * outputH * 0.18 + bobY;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(tilt);
+    ctx.font = `${Math.round(f.sz * s)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.fillText(f.glyph, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
@@ -526,6 +826,7 @@ export function renderFrame(
   options?: {
     highlightQuadrant?: QuadrantId | null;
     drawGuides?: boolean;
+    timeSec?: number;
   },
 ): void {
   if (sw <= 0 || sh <= 0 || outputW <= 0 || outputH <= 0) return;
@@ -536,12 +837,16 @@ export function renderFrame(
   const scaleFactor = outputW / 1080;
   const rgbStrength = layout.visualEffect === 'rgb-split' ? layout.effectStrength : 0;
   const radius = Math.max(0, layout.cornerRadius * scaleFactor);
+  const t = options?.timeSec ?? 0;
 
   ctx.save();
 
   // Background fill (or blurred ambient video for cutout/card styles)
   if (mode === 'film-strip') {
     ctx.fillStyle = '#090808';
+    ctx.fillRect(0, 0, outputW, outputH);
+  } else if (mode === 'booth-4') {
+    ctx.fillStyle = layout.dividerColor || '#fafaf9';
     ctx.fillRect(0, 0, outputW, outputH);
   } else if (mode === 'strip-3-offset') {
     ctx.fillStyle = '#09090d';
@@ -556,7 +861,60 @@ export function renderFrame(
   const rects = getQuadrantRects(outputW, outputH, layout);
 
   // --- Special style renderers ---
-  if (mode === 'polaroid-pip') {
+  if (mode === 'vhs-cam' || mode === 'kirakira' || mode === 'disposable' || mode === 'y2k-blush') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], state.quadrants.tl, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    if (mode === 'vhs-cam') {
+      drawVhsOverlay(ctx, outputW, outputH, t);
+    } else if (mode === 'disposable') {
+      drawDisposableOverlay(ctx, outputW, outputH);
+    } else if (mode === 'y2k-blush') {
+      drawBlushAndButterflies(ctx, outputW, outputH, anchors, t);
+    } else if (mode === 'kirakira') {
+      // Twinkling 4-point diamond starbursts clustered tastefully around face/eyes/lips + ambient highlights
+      const lEye = anchors.leftEye ?? { x: anchors.face.x - 0.1, y: anchors.face.y - 0.08 };
+      const rEye = anchors.rightEye ?? { x: anchors.face.x + 0.1, y: anchors.face.y - 0.08 };
+      const stars = [
+        { x: lEye.x - 0.06, y: lEye.y - 0.04, r: 64, spd: 2.3, ph: 0.0 },
+        { x: rEye.x + 0.08, y: rEye.y - 0.06, r: 78, spd: 1.9, ph: 1.4 },
+        { x: anchors.lips.x + 0.07, y: anchors.lips.y - 0.01, r: 52, spd: 2.7, ph: 2.6 },
+        { x: anchors.face.x - 0.24, y: anchors.face.y + 0.14, r: 48, spd: 2.1, ph: 3.7 },
+        { x: anchors.face.x + 0.26, y: anchors.face.y + 0.08, r: 44, spd: 2.5, ph: 0.9 },
+        { x: 0.16, y: 0.19, r: 58, spd: 1.6, ph: 2.1 },
+        { x: 0.84, y: 0.24, r: 62, spd: 1.8, ph: 4.3 },
+        { x: 0.2, y: 0.72, r: 50, spd: 2.2, ph: 5.0 },
+        { x: 0.82, y: 0.76, r: 68, spd: 1.7, ph: 1.1 },
+        { x: 0.52, y: 0.14, r: 42, spd: 2.4, ph: 3.2 },
+      ];
+      for (const st of stars) {
+        const pulse = Math.max(0, Math.sin(t * st.spd + st.ph));
+        const alpha = 0.25 + pulse * 0.75;
+        const size = st.r * scaleFactor * (0.65 + pulse * 0.55);
+        drawStarburst(ctx, st.x * outputW, st.y * outputH, size, t * 0.45 + st.ph, alpha);
+      }
+    }
+  } else if (mode === 'fisheye') {
+    const q = state.quadrants.tl;
+    const strength = 0.75 + Math.max(0, Math.min(2, (q.zoom - 1) * 0.7 + 0.65));
+    const centerX = Math.max(0.25, Math.min(0.75, 0.5 + q.offsetX));
+    const centerY = Math.max(0.25, Math.min(0.75, 0.5 + q.offsetY));
+    const warped = renderFisheyeFrame(source, outputW, outputH, strength, centerX, centerY);
+
+    ctx.save();
+    ctx.filter = filterStr;
+    if (warped) {
+      ctx.drawImage(warped, 0, 0, outputW, outputH);
+    } else {
+      drawSourceInClip(ctx, source, sw, sh, rects[0], q, anchors, filterStr, rgbStrength);
+    }
+    ctx.filter = 'none';
+    ctx.restore();
+  } else if (mode === 'polaroid-pip') {
     const tilts = [-4.2, 6.4];
     rects.forEach((rect, idx) => {
       const q = state.quadrants[rect.id];
@@ -805,6 +1163,17 @@ export function renderFrame(
       ctx.fillText('KODAK 400', outputW / 2, outputH * 0.988);
       ctx.restore();
     }
+
+    // Subtle vintage footer label for Photo Booth 4-strip
+    if (mode === 'booth-4') {
+      ctx.save();
+      ctx.fillStyle = '#57534e';
+      ctx.font = `700 ${Math.round(outputW * 0.032)}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PHOTO BOOTH  ·  ' + formatDateStamp('vhs'), outputW / 2, outputH * 0.958);
+      ctx.restore();
+    }
   }
 
   // Optional soft dreamy bloom/glow pass
@@ -948,7 +1317,16 @@ export function renderFrame(
     ctx.restore();
   }
 
-  if (options?.highlightQuadrant && mode !== 'diagonal' && mode !== 'center-heart') {
+  if (
+    options?.highlightQuadrant &&
+    mode !== 'diagonal' &&
+    mode !== 'center-heart' &&
+    mode !== 'vhs-cam' &&
+    mode !== 'kirakira' &&
+    mode !== 'disposable' &&
+    mode !== 'y2k-blush' &&
+    mode !== 'fisheye'
+  ) {
     const target = rects.find((r) => r.id === options.highlightQuadrant);
     if (target) {
       ctx.save();

@@ -13,7 +13,13 @@ export type LayoutMode =
   | 'center-heart'
   | 'tri-arch'
   | 'pip-corner'
-  | 'strip-3-offset';
+  | 'strip-3-offset'
+  | 'vhs-cam'
+  | 'kirakira'
+  | 'disposable'
+  | 'booth-4'
+  | 'y2k-blush'
+  | 'fisheye';
 
 export type VisualEffect = 'none' | 'vignette' | 'film-grain' | 'rgb-split';
 
@@ -80,6 +86,10 @@ export interface FaceAnchors {
   detected: boolean;
   lips: { x: number; y: number };
   face: { x: number; y: number };
+  leftCheek?: { x: number; y: number };
+  rightCheek?: { x: number; y: number };
+  leftEye?: { x: number; y: number };
+  rightEye?: { x: number; y: number };
   /** Normalized face height (forehead/brow to chin) used for adaptive auto-zoom */
   faceHeight: number;
   /** Timestamp (seconds) of the video frame used for locked detection */

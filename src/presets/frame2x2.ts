@@ -90,6 +90,11 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'split-h':
       return ['tl', 'bl'];
     case 'center-heart':
+    case 'vhs-cam':
+    case 'kirakira':
+    case 'disposable':
+    case 'y2k-blush':
+    case 'fisheye':
       return ['tl'];
     case 'triple-hero':
     case 'strip-3':
@@ -97,6 +102,7 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'strip-3-offset':
     case 'tri-arch':
       return ['tl', 'bl', 'br'];
+    case 'booth-4':
     case 'kaleido-4':
     case '2x2':
     default:
@@ -241,6 +247,179 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
       quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
       linkLipTwins: true,
       filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'vhs-90s',
+    name: '90s VHS Cam',
+    shortTag: 'VHS',
+    description: 'Camcorder scanlines, REC blink, date stamp & tracking bar',
+    accentGradient: 'from-emerald-500 via-zinc-800 to-red-600/80',
+    swatchColor: '#ef4444',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'vhs-90s',
+        layoutMode: 'vhs-cam',
+        visualEffect: 'rgb-split',
+        effectStrength: 58,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.02, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'warm-lens',
+        warmth: 14,
+        brightness: 102,
+        contrast: 108,
+        saturation: 88,
+        glow: 18,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'kirakira-sparkle',
+    name: 'KiraKira',
+    shortTag: 'Sparkle',
+    description: 'Iconic twinkling diamond starbursts & soft skin glow',
+    accentGradient: 'from-amber-200 via-yellow-300 to-rose-400',
+    swatchColor: '#fef08a',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'kirakira-sparkle',
+        layoutMode: 'kirakira',
+        visualEffect: 'vignette',
+        effectStrength: 22,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'dreamy',
+        warmth: 16,
+        brightness: 108,
+        contrast: 96,
+        saturation: 110,
+        glow: 44,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'disposable-cam',
+    name: 'Disposable',
+    shortTag: 'Flash',
+    description: 'Huji/Kodak light leaks, heavy grain & orange date stamp',
+    accentGradient: 'from-orange-500 via-red-500/80 to-stone-900',
+    swatchColor: '#fb923c',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'disposable-cam',
+        layoutMode: 'disposable',
+        visualEffect: 'film-grain',
+        effectStrength: 70,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'warm-lens',
+        warmth: 42,
+        brightness: 106,
+        contrast: 114,
+        saturation: 116,
+        glow: 22,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'y2k-blush',
+    name: 'Y2K Blush',
+    shortTag: 'Soft',
+    description: 'Face-locked rosy cheek blush & floating butterflies',
+    accentGradient: 'from-pink-300 via-rose-400 to-purple-400',
+    swatchColor: '#f9a8d4',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'y2k-blush',
+        layoutMode: 'y2k-blush',
+        visualEffect: 'vignette',
+        effectStrength: 20,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'dreamy',
+        warmth: 18,
+        brightness: 107,
+        contrast: 95,
+        saturation: 112,
+        glow: 34,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'fisheye-90s',
+    name: 'Fisheye 90s',
+    shortTag: 'Wide',
+    description: 'Real WebGL curved skate-video bubble lens distortion',
+    accentGradient: 'from-indigo-400 via-sky-500 to-zinc-950',
+    swatchColor: '#818cf8',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'fisheye-90s',
+        layoutMode: 'fisheye',
+        visualEffect: 'film-grain',
+        effectStrength: 30,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'original',
+        warmth: -4,
+        brightness: 103,
+        contrast: 112,
+        saturation: 112,
+        glow: 10,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'booth-4',
+    name: 'Photo Booth',
+    shortTag: '4-Strip',
+    description: 'Arcade 4-frame vertical strip with white margins',
+    accentGradient: 'from-stone-100 via-zinc-300 to-stone-700',
+    swatchColor: '#f5f5f4',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'booth-4',
+        layoutMode: 'booth-4',
+        gapPx: 14,
+        dividerColor: '#fafaf9',
+        cornerRadius: 12,
+        visualEffect: 'film-grain',
+        effectStrength: 24,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.05, offsetX: 0, offsetY: -0.04, rotationDeg: 0 },
+        tr: { anchorMode: 'face', zoom: 1.65, offsetX: 0, offsetY: -0.07, rotationDeg: 0 },
+        bl: { anchorMode: 'lips', zoom: 1.95, offsetX: 0, offsetY: 0.01, rotationDeg: 0 },
+        br: { anchorMode: 'face', zoom: 1.35, offsetX: 0, offsetY: 0.02, rotationDeg: 0, flipX: true },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 106 },
       overlay: { ...NO_OVERLAY },
     },
   },
@@ -610,6 +789,12 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
 
 export const LAYOUT_MODE_OPTIONS: Array<{ id: LayoutMode; label: string }> = [
   { id: '2x2', label: '2×2' },
+  { id: 'vhs-cam', label: 'VHS' },
+  { id: 'kirakira', label: 'Sparkle' },
+  { id: 'disposable', label: 'Flash' },
+  { id: 'y2k-blush', label: 'Blush' },
+  { id: 'fisheye', label: 'Fisheye' },
+  { id: 'booth-4', label: 'Booth 4' },
   { id: 'film-strip', label: '35mm' },
   { id: 'polaroid-pip', label: 'Polaroid' },
   { id: 'diagonal', label: 'Slash' },
