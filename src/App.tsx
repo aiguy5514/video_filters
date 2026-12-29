@@ -66,6 +66,8 @@ export function App() {
   );
   const [exportFps, setExportFps] = useState<number>(30);
   const [showGuides, setShowGuides] = useState(false);
+  // On touch phones, lock direct canvas pan by default so scrolling/swiping never drags the crop
+  const [cropUnlocked, setCropUnlocked] = useState<boolean>(() => !isLikelyMobileDevice());
 
   const activeVariation =
     variationMap[activeVariationId] ?? VARIATION_PRESETS[0].defaults;
@@ -542,9 +544,9 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#09090d] text-zinc-100 lg:h-screen lg:overflow-hidden">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#09090d] text-zinc-100">
       {/* Top Studio Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0e0e14]/95 px-4 backdrop-blur-md">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0e0e14]/95 px-3 backdrop-blur-md lg:h-14 lg:px-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-zinc-950 shadow">
             <Grid2x2 className="h-4 w-4 stroke-[2.5]" />
@@ -619,13 +621,17 @@ export function App() {
           />
 
           {/* Preview + Swipeable Variation Carousel + Transport */}
-          <section className="flex min-h-[440px] min-w-0 flex-1 flex-col lg:min-h-0">
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col">
             <PreviewCanvas
               videoRef={videoRef}
               videoMeta={videoMeta}
               state={state}
               anchorsRef={anchorsRef}
               activeQuadrant={activeQuadrant}
+              cropUnlocked={cropUnlocked}
+              onToggleCropUnlocked={() => setCropUnlocked((u) => !u)}
+              onTogglePlay={handleTogglePlay}
+              onStepVariation={handleStepVariation}
               onSelectQuadrant={setActiveQuadrant}
               onPanQuadrant={handlePanQuadrant}
               onZoomQuadrant={handleZoomQuadrant}

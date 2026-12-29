@@ -10,6 +10,7 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   Crosshair,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   AnchorMode,
@@ -137,6 +138,8 @@ export function ControlSidebar({
   onRedetect,
 }: ControlSidebarProps) {
   const [activeTab, setActiveTab] = useState<TabId>('framing');
+  // Mobile collapsible bottom sheet: collapsed by default so the phone opens with a huge preview!
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const activeIds = getActiveQuadrantIds(state.layout.layoutMode);
   const safeActiveQuadrant = activeIds.includes(activeQuadrant) ? activeQuadrant : activeIds[0];
   const q = state.quadrants[safeActiveQuadrant];
@@ -145,10 +148,19 @@ export function ControlSidebar({
   const activeVariation =
     VARIATION_PRESETS.find((v) => v.id === activeVariationId) ?? VARIATION_PRESETS[0];
 
+  const handleTabClick = (tabId: TabId) => {
+    if (activeTab === tabId) {
+      setMobileSheetOpen((open) => !open);
+    } else {
+      setActiveTab(tabId);
+      setMobileSheetOpen(true);
+    }
+  };
+
   return (
-    <aside className="flex w-full flex-col border-t border-white/[0.08] bg-[#121218] lg:h-full lg:min-h-0 lg:w-[332px] lg:shrink-0 lg:border-l lg:border-t-0">
-      {/* Active variation indicator bar */}
-      <div className="flex items-center justify-between border-b border-white/[0.06] bg-black/20 px-4 py-2">
+    <aside className="flex w-full shrink-0 flex-col border-t border-white/[0.08] bg-[#121218] pb-[env(safe-area-inset-bottom)] lg:h-full lg:min-h-0 lg:w-[332px] lg:border-l lg:border-t-0 lg:pb-0">
+      {/* Desktop active variation indicator bar */}
+      <div className="hidden items-center justify-between border-b border-white/[0.06] bg-black/20 px-4 py-2 lg:flex">
         <div className="flex min-w-0 items-center gap-2">
           <span
             className="h-2 w-2 shrink-0 rounded-full"
@@ -174,31 +186,52 @@ export function ControlSidebar({
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="grid grid-cols-4 border-b border-white/[0.08] p-1.5">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
+      {/* Mobile collapsible sheet header (only shown when drawer is open) */}
+      {mobileSheetOpen && (
+        <div className="flex items-center justify-between border-b border-white/[0.07] bg-black/30 px-4 py-2 lg:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: activeVariation.swatchColor }}
+            />
+            <span className="truncate text-xs font-semibold text-white">
+              {activeVariation.name} · {TABS.find((t) => t.id === activeTab)?.label}
+            </span>
+            {activeVariationModified && (
+              <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-300">
+                Edited
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {activeVariationModified && (
+              <button
+                type="button"
+                onClick={onResetVariation}
+                className="inline-flex items-center gap-1 text-[11px] text-zinc-400"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
-                active
-                  ? 'bg-amber-400/15 text-amber-300 shadow-inner'
-                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
-              }`}
+              onClick={() => setMobileSheetOpen(false)}
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-zinc-200"
+              aria-label="Collapse editor panel"
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{tab.label}</span>
+              <ChevronDown className="h-4 w-4" />
             </button>
-          );
-        })}
-      </div>
+          </div>
+        </div>
+      )}
 
-      {/* Panel body */}
-      <div className="studio-scroll flex-1 space-y-5 overflow-y-auto p-4">
+      {/* Panel body: on mobile it's an isolated scrollable drawer (`overscroll-contain`), hidden when collapsed */}
+      <div
+        className={`studio-scroll flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 ${
+          mobileSheetOpen ? 'block max-h-[38dvh] lg:max-h-none' : 'hidden lg:block'
+        }`}
+      >
         {activeTab === 'framing' && (
           <>
             {/* Interactive tile selector tailored to current layout mode */}
@@ -860,6 +893,32 @@ export function ControlSidebar({
             </p>
           </div>
         )}
+      </div>
+
+      {/* Persistent Tab Bar (bottom dock on mobile, top row on desktop via CSS order) */}
+      <div className="grid grid-cols-4 border-t border-white/[0.08] bg-[#101016] p-1.5 lg:order-first lg:border-b lg:border-t-0 lg:bg-transparent">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id && mobileSheetOpen;
+          const activeDesktop = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleTabClick(tab.id)}
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition lg:min-h-0 lg:rounded-lg lg:py-2 ${
+                active
+                  ? 'bg-amber-400/15 text-amber-300'
+                  : activeDesktop
+                    ? 'text-zinc-300 lg:bg-amber-400/15 lg:text-amber-300'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+              }`}
+            >
+              <Icon className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
     </aside>
   );

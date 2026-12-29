@@ -298,14 +298,14 @@ export function VariationCarousel({
   const activeDef = VARIATION_PRESETS[activeIdx] ?? VARIATION_PRESETS[0];
 
   return (
-    <div className="border-t border-white/[0.06] bg-[#0d0d13]/95 px-3 py-2.5 backdrop-blur-md">
-      <div className="mx-auto flex max-w-4xl items-center gap-2">
+    <div className="shrink-0 border-t border-white/[0.06] bg-[#0d0d13]/95 px-2 py-1.5 backdrop-blur-md lg:px-3 lg:py-2.5">
+      <div className="mx-auto flex max-w-4xl items-center gap-1.5 lg:gap-2">
         <button
           type="button"
           onClick={() => onStepVariation(-1)}
           aria-label="Previous variation"
           title="Previous variation (←)"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-200 active:scale-95"
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-200 active:scale-95 sm:flex"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -313,7 +313,7 @@ export function VariationCarousel({
         {/* Horizontally swipeable variation strip */}
         <div
           ref={scrollerRef}
-          className="no-scrollbar flex flex-1 snap-x snap-mandatory items-center gap-2 overflow-x-auto px-1 py-0.5 scroll-smooth"
+          className="no-scrollbar flex flex-1 snap-x snap-mandatory items-center gap-1.5 overflow-x-auto overscroll-x-contain px-1 py-0.5 scroll-smooth lg:gap-2"
         >
           {VARIATION_PRESETS.map((preset) => {
             const current = variationMap[preset.id] ?? preset.defaults;
@@ -367,7 +367,7 @@ export function VariationCarousel({
           onClick={() => onStepVariation(1)}
           aria-label="Next variation"
           title="Next variation (→)"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-200 active:scale-95"
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-200 active:scale-95 sm:flex"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

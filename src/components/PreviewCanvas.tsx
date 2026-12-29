@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Lock, Move } from 'lucide-react';
 import type {
   EditorState,
   FaceAnchors,
@@ -19,6 +20,10 @@ interface PreviewCanvasProps {
   state: EditorState;
   anchorsRef: React.MutableRefObject<FaceAnchors>;
   activeQuadrant: QuadrantId;
+  cropUnlocked: boolean;
+  onToggleCropUnlocked: () => void;
+  onTogglePlay: () => void;
+  onStepVariation: (delta: -1 | 1) => void;
   onSelectQuadrant: (id: QuadrantId) => void;
   onPanQuadrant: (id: QuadrantId, dOffsetX: number, dOffsetY: number) => void;
   onZoomQuadrant: (id: QuadrantId, deltaZoom: number) => void;
@@ -40,6 +45,10 @@ export function PreviewCanvas({
   state,
   anchorsRef,
   activeQuadrant,
+  cropUnlocked,
+  onToggleCropUnlocked,
+  onTogglePlay,
+  onStepVariation,
   onSelectQuadrant,
   onPanQuadrant,
   onZoomQuadrant,
@@ -60,7 +69,14 @@ export function PreviewCanvas({
     pointerId: number;
   } | null>(null);
 
-  // Use a balanced preview resolution (max 720 short edge) for crisp 60fps interaction
+  // Touch gesture tracker when crop is locked (tap -> play/pause, swipe left/right -> switch variation)
+  const lockedSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    pointerId: number;
+  } | null>(null);
+
   const previewDims = getOutputDimensions(
     state.layout.aspectRatio,
     videoMeta.width,
@@ -68,7 +84,6 @@ export function PreviewCanvas({
     '720p',
   );
 
-  // Draw one frame whenever state, tick, hover, or video advances
   const drawNow = useCallback(() => {
     const canvas = canvasRef.current;
     const video = videoRef.current;
@@ -92,7 +107,9 @@ export function PreviewCanvas({
       previewDims.width,
       previewDims.height,
       {
-        highlightQuadrant: hoveredQuadrant ?? (draggingMode === 'pan' ? activeQuadrant : null),
+        highlightQuadrant: cropUnlocked
+          ? hoveredQuadrant ?? (draggingMode === 'pan' ? activeQuadrant : null)
+          : null,
         drawGuides: state.showGuides || draggingMode === 'split',
         timeSec: video.currentTime || 0,
       },
@@ -108,13 +125,13 @@ export function PreviewCanvas({
     hoveredQuadrant,
     draggingMode,
     activeQuadrant,
+    cropUnlocked,
   ]);
 
   useEffect(() => {
     drawNow();
   }, [drawNow, renderTick]);
 
-  // Keep canvas coordinate conversion helper
   const clientToCanvas = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -141,6 +158,18 @@ export function PreviewCanvas({
     const pos = clientToCanvas(e.clientX, e.clientY);
     const canvas = canvasRef.current;
     if (!pos || !canvas) return;
+
+    // On touch/mobile when crop is locked, never hijack drags to pan crop!
+    // Allow tap -> play/pause and horizontal swipe -> switch variation.
+    if (!cropUnlocked) {
+      lockedSwipeRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        pointerId: e.pointerId,
+      };
+      return;
+    }
 
     canvas.setPointerCapture(e.pointerId);
 
@@ -169,14 +198,17 @@ export function PreviewCanvas({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!cropUnlocked) return;
     const pos = clientToCanvas(e.clientX, e.clientY);
     const canvas = canvasRef.current;
     if (!pos || !canvas) return;
 
     const drag = dragStateRef.current;
     if (!drag) {
-      const hit = getQuadrantAtPoint(pos.x, pos.y, canvas.width, canvas.height, state.layout);
-      setHoveredQuadrant(hit);
+      if (e.pointerType === 'mouse') {
+        const hit = getQuadrantAtPoint(pos.x, pos.y, canvas.width, canvas.height, state.layout);
+        setHoveredQuadrant(hit);
+      }
       return;
     }
 
@@ -210,6 +242,21 @@ export function PreviewCanvas({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!cropUnlocked && lockedSwipeRef.current?.pointerId === e.pointerId) {
+      const s = lockedSwipeRef.current;
+      lockedSwipeRef.current = null;
+      const dx = e.clientX - s.startX;
+      const dy = e.clientY - s.startY;
+      const dt = performance.now() - s.startTime;
+
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4 && dt < 600) {
+        onStepVariation(dx < 0 ? 1 : -1);
+      } else if (Math.hypot(dx, dy) < 10 && dt < 350) {
+        onTogglePlay();
+      }
+      return;
+    }
+
     const canvas = canvasRef.current;
     if (canvas && dragStateRef.current?.pointerId === e.pointerId) {
       try {
@@ -223,6 +270,7 @@ export function PreviewCanvas({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (!cropUnlocked) return;
     e.preventDefault();
     const pos = clientToCanvas(e.clientX, e.clientY);
     const canvas = canvasRef.current;
@@ -234,6 +282,7 @@ export function PreviewCanvas({
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!cropUnlocked) return;
     const pos = clientToCanvas(e.clientX, e.clientY);
     const canvas = canvasRef.current;
     if (!pos || !canvas) return;
@@ -242,13 +291,13 @@ export function PreviewCanvas({
   };
 
   const aspectStyle = `${previewDims.width} / ${previewDims.height}`;
-  const displayQuadrant = hoveredQuadrant;
+  const displayQuadrant = cropUnlocked ? hoveredQuadrant : null;
   const activeMeta = displayQuadrant ? state.quadrants[displayQuadrant] : null;
 
   return (
     <div
       ref={containerRef}
-      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-6 stage-grid"
+      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-3 py-2 sm:p-5 stage-grid"
     >
       <div
         className="relative flex max-h-full max-w-full items-center justify-center"
@@ -272,26 +321,55 @@ export function PreviewCanvas({
           onWheel={handleWheel}
           onDoubleClick={handleDoubleClick}
           style={{ aspectRatio: aspectStyle }}
-          className={`max-h-full max-w-full touch-none rounded-xl bg-black shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 ${
-            draggingMode === 'split'
-              ? 'cursor-move'
-              : draggingMode === 'pan'
-                ? 'cursor-grabbing'
-                : 'cursor-grab'
+          className={`max-h-full max-w-full rounded-xl bg-black shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 ${
+            cropUnlocked
+              ? `touch-none ${
+                  draggingMode === 'split'
+                    ? 'cursor-move'
+                    : draggingMode === 'pan'
+                      ? 'cursor-grabbing'
+                      : 'cursor-grab'
+                }`
+              : 'touch-pan-y cursor-pointer'
           }`}
         />
 
-        {/* Hover pill indicator */}
+        {/* Desktop hover pill */}
         {activeMeta && displayQuadrant && (
-          <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-black/75 px-2.5 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-md">
+          <div className="pointer-events-none absolute left-3 top-3 hidden items-center gap-1.5 rounded-full border border-amber-400/35 bg-black/75 px-2.5 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-md lg:flex">
             <span className="font-bold text-amber-400">{BADGE_LABELS[displayQuadrant]}</span>
             <span className="capitalize text-zinc-200">{activeMeta.anchorMode}</span>
             <span className="text-zinc-400">
               {activeMeta.rotationDeg > 0 ? `+${activeMeta.rotationDeg}°` : `${activeMeta.rotationDeg}°`}
             </span>
-            <span className="text-zinc-500">• Drag pan · Scroll zoom</span>
           </div>
         )}
+
+        {/* Mobile/touch crop lock toggle so accidental swipes NEVER move video crops */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleCropUnlocked();
+          }}
+          className={`absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition lg:hidden ${
+            cropUnlocked
+              ? 'border-amber-400/70 bg-amber-400 text-zinc-950 shadow-lg'
+              : 'border-white/20 bg-black/70 text-zinc-200'
+          }`}
+        >
+          {cropUnlocked ? (
+            <>
+              <Move className="h-3 w-3" />
+              Done cropping
+            </>
+          ) : (
+            <>
+              <Lock className="h-3 w-3 text-amber-300" />
+              Adjust crop
+            </>
+          )}
+        </button>
       </div>
     </div>
   );

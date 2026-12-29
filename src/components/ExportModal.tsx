@@ -242,12 +242,18 @@ export function ExportModal({
 
           {result && previewUrl && !isExporting && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-2.5 text-xs text-emerald-200">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                <span>
-                  Export complete · {formatBytes(result.blob.size)} · {result.width}×{result.height}
-                  {result.hasAudio ? ' · Audio included' : ''}
-                </span>
+              <div className="space-y-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                <div className="flex items-center gap-2 font-medium">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span>
+                    Export complete · {formatBytes(result.blob.size)} · {result.width}×{result.height}
+                    {result.hasAudio ? ' · Audio included' : ''}
+                  </span>
+                </div>
+                <p className="pl-6 font-mono text-[10px] text-emerald-300/80">
+                  {result.engine === 'webcodecs-mp4' ? 'WebCodecs H.264 MP4' : 'MediaRecorder'} ·{' '}
+                  {result.frameCount} frames · {result.fps} fps
+                </p>
               </div>
 
               <div className="flex justify-center overflow-hidden rounded-xl border border-white/10 bg-black p-2">

@@ -23,6 +23,8 @@ export interface ExportResult {
   height: number;
   durationSec: number;
   hasAudio: boolean;
+  fps: number;
+  frameCount: number;
 }
 
 export function isLikelyMobileDevice(): boolean {
@@ -73,13 +75,15 @@ async function findSupportedVideoConfig(
   for (const hardwareAcceleration of accelModes) {
     for (const codec of candidates) {
       try {
+        // Use latencyMode: 'realtime' so mobile hardware H.264 encoders emit I/P frames only
+        // (zero B-frame reordering, strictly monotonic PTS=DTS -> prevents slow-mo/stutter playback!)
         const cfg: VideoEncoderConfig = {
           codec,
           width,
           height,
           bitrate,
           framerate: fps,
-          latencyMode: 'quality',
+          latencyMode: 'realtime',
           hardwareAcceleration,
         };
         const support = await VideoEncoder.isConfigSupported(cfg);
@@ -227,12 +231,13 @@ async function createExportVideoElement(url: string): Promise<HTMLVideoElement> 
   video.setAttribute('webkit-playsinline', '');
   video.crossOrigin = 'anonymous';
   video.preload = 'auto';
+  // Keep inside viewport (opacity ~0) so mobile Chrome/Safari never throttle decoding
   video.style.position = 'fixed';
-  video.style.left = '-9999px';
+  video.style.left = '0';
   video.style.top = '0';
   video.style.width = '2px';
   video.style.height = '2px';
-  video.style.opacity = '0.01';
+  video.style.opacity = '0.001';
   video.style.pointerEvents = 'none';
   video.style.zIndex = '-1';
   document.body.appendChild(video);
@@ -406,6 +411,7 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
       codec: 'avc',
       width,
       height,
+      frameRate: fps,
     },
     ...(audioBuffer && audioConfig
       ? {
@@ -416,6 +422,7 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
           },
         }
       : {}),
+    firstTimestampBehavior: 'offset',
     fastStart: 'in-memory',
   });
 
@@ -575,6 +582,8 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
       height,
       durationSec: duration,
       hasAudio: Boolean(audioBuffer && audioConfig),
+      fps,
+      frameCount: totalFrames,
     };
   } finally {
     try {
@@ -795,6 +804,8 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
       height,
       durationSec: duration,
       hasAudio: capturedAudio,
+      fps: Math.round(framesPushed / Math.max(0.1, duration)),
+      frameCount: framesPushed,
     };
   } finally {
     signal.removeEventListener('abort', onAbort);
