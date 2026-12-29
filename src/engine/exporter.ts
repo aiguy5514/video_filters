@@ -91,23 +91,39 @@ export async function exportVideo(
     // -> Canvas renderFrame() -> WebCodecs VideoEncoder -> MP4 mux (+ lossless audio passthrough!).
     // Zero <video> seeking, zero stale/duplicated frames, exact original timestamps, 10x+ faster on phones!
     if (typeof VideoDecoder !== 'undefined' && typeof VideoEncoder !== 'undefined') {
-      try {
-        return await exportWithMediabunny({
-          videoMeta,
-          state,
-          lockedAnchors,
-          tracker,
-          width,
-          height,
-          fps,
-          bitrate,
-          onProgress,
-          signal,
-        });
-      } catch (err) {
-        if (signal.aborted) throw err;
-        console.warn('[Exporter] Mediabunny WebCodecs pipeline failed, falling back to MediaRecorder:', err);
+      const accelAttempts: Array<'no-preference' | 'prefer-software'> = [
+        'no-preference',
+        'prefer-software',
+      ];
+      let lastErr: unknown = null;
+
+      for (let attempt = 0; attempt < accelAttempts.length; attempt++) {
+        if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+        const accel = accelAttempts[attempt];
+        try {
+          return await exportWithMediabunny({
+            videoMeta,
+            state,
+            lockedAnchors,
+            tracker,
+            width,
+            height,
+            fps,
+            bitrate,
+            hardwareAcceleration: accel,
+            onProgress,
+            signal,
+          });
+        } catch (err) {
+          if (signal.aborted) throw err;
+          lastErr = err;
+          console.warn(
+            `[Exporter] Mediabunny export failed/stalled with hardwareAcceleration='${accel}', trying next mode:`,
+            err,
+          );
+        }
       }
+      console.warn('[Exporter] Falling back to MediaRecorder after Mediabunny attempts failed:', lastErr);
     }
 
     return await exportWithMediaRecorder({
@@ -135,6 +151,7 @@ interface InternalExportArgs {
   height: number;
   fps: number;
   bitrate?: number;
+  hardwareAcceleration?: 'no-preference' | 'prefer-hardware' | 'prefer-software';
   onProgress: (p: ExportProgress) => void;
   signal: AbortSignal;
 }
@@ -149,6 +166,7 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
     height,
     fps,
     bitrate = 5_000_000,
+    hardwareAcceleration = 'no-preference',
     onProgress,
     signal,
   } = args;
@@ -193,6 +211,8 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
   let currentAnchors: FaceAnchors = { ...lockedAnchors };
   let framesProcessed = 0;
   let lastTrackTime = -1;
+  let startWall = performance.now();
+  let lastActivityMs = performance.now();
   const useLiveSmooth =
     state.tracking.enabled && state.tracking.mode === 'smooth' && tracker?.isLoaded();
 
@@ -203,12 +223,13 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
       codec: 'avc',
       bitrate,
       frameRate: fps,
-      hardwareAcceleration: 'prefer-hardware',
+      hardwareAcceleration,
       processedWidth: width,
       processedHeight: height,
       allowRotationMetadata: false,
       forceTranscode: true,
-      process: (sample) => {
+      process: async (sample) => {
+        lastActivityMs = performance.now();
         const sw = Math.max(2, Math.round(sample.displayWidth || videoMeta.width));
         const sh = Math.max(2, Math.round(sample.displayHeight || videoMeta.height));
 
@@ -240,6 +261,26 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
         );
 
         framesProcessed += 1;
+
+        // Periodically yield to mobile event loop/GC so GPU textures drain cleanly
+        // and prevent Android MediaCodec surface-pool deadlocks around frame ~300.
+        if (framesProcessed % 16 === 0) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+
+        // Push live frame progress smoothly (Mediabunny's onProgress can batch on mobile)
+        const frac = Math.max(0, Math.min(0.99, timeSec / duration));
+        const elapsedSec = (performance.now() - startWall) / 1000;
+        const eta = frac > 0.04 ? (elapsedSec / frac) * (1 - frac) : null;
+        onProgress({
+          phase: 'encoding',
+          progress: frac,
+          currentFrame: framesProcessed,
+          totalFrames: Math.max(framesProcessed, estimatedFrames),
+          engine: 'webcodecs-mp4',
+          etaSeconds: eta,
+        });
+
         return outCanvas;
       },
     },
@@ -250,8 +291,10 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
     throw new Error(`Mediabunny conversion cannot process this file (${reasons || 'invalid config'}).`);
   }
 
-  const startWall = performance.now();
+  startWall = performance.now();
+  lastActivityMs = performance.now();
   conversion.onProgress = (progress) => {
+    lastActivityMs = performance.now();
     const clamped = Math.max(0, Math.min(1, progress));
     const elapsedSec = (performance.now() - startWall) / 1000;
     const eta = clamped > 0.04 ? (elapsedSec / clamped) * (1 - clamped) : null;
@@ -265,15 +308,28 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
     });
   };
 
+  let stalled = false;
   const onAbort = () => {
     void conversion.cancel();
   };
   signal.addEventListener('abort', onAbort, { once: true });
 
+  // Anti-deadlock watchdog: if a mobile hardware encoder hangs with zero progress for 10s,
+  // cancel cleanly so the caller retries automatically with software encoding.
+  const watchdogId = window.setInterval(() => {
+    if (performance.now() - lastActivityMs > 10_000) {
+      stalled = true;
+      void conversion.cancel();
+    }
+  }, 1500);
+
   try {
     await conversion.execute();
     if (signal.aborted) {
       throw new DOMException('Export cancelled', 'AbortError');
+    }
+    if (stalled) {
+      throw new Error(`Encoder stalled at frame ${framesProcessed}/${estimatedFrames} (${hardwareAcceleration})`);
     }
 
     const buffer = target.buffer;
@@ -307,6 +363,7 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
       frameCount: framesProcessed,
     };
   } finally {
+    window.clearInterval(watchdogId);
     signal.removeEventListener('abort', onAbort);
     input.dispose();
   }
