@@ -16,8 +16,8 @@ export function UploadDropzone({ onFileSelected, error }: UploadDropzoneProps) {
   };
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 stage-grid">
-      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-10 lg:flex-row lg:items-center lg:gap-14">
+    <div className="flex flex-1 flex-col items-center justify-center px-5 py-6 sm:px-6 sm:py-10 stage-grid">
+      <div className="mx-auto flex w-full max-w-4xl flex-col-reverse items-center gap-8 lg:flex-row lg:items-center lg:gap-14">
         {/* Left: Visual 2x2 layout preview schematic */}
         <div className="relative flex flex-col items-center">
           <div className="relative h-[340px] w-[192px] overflow-hidden rounded-2xl border border-white/15 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.65)] ring-1 ring-amber-400/20">
@@ -97,7 +97,7 @@ export function UploadDropzone({ onFileSelected, error }: UploadDropzoneProps) {
               setIsDragging(false);
               handleFiles(e.dataTransfer.files);
             }}
-            className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all duration-200 ${
+            className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-7 sm:py-10 text-center transition-all duration-200 ${
               isDragging
                 ? 'border-amber-400 bg-amber-400/10 scale-[1.01]'
                 : 'border-white/15 bg-white/[0.03] hover:border-amber-400/60 hover:bg-white/[0.05]'

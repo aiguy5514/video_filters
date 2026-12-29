@@ -546,7 +546,11 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#09090d] text-zinc-100">
+    <div
+      className={`flex flex-col bg-[#09090d] text-zinc-100 ${
+        videoMeta ? 'h-[100dvh] overflow-hidden overscroll-none' : 'min-h-[100dvh]'
+      }`}
+    >
       {/* Top Studio Header */}
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0e0e14]/95 px-3 backdrop-blur-md lg:h-14 lg:px-4">
         <div className="flex items-center gap-2.5">
