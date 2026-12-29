@@ -1,7 +1,7 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { EditorState, FaceAnchors, VideoMetadata } from '../types/editor';
 import { getOutputDimensions, renderFrame } from './compositor';
-import { FaceAnchorTracker, seekVideo, smoothAnchors } from './faceTracker';
+import { FaceAnchorTracker, smoothAnchors } from './faceTracker';
 
 export type ExportEngineKind = 'webcodecs-mp4' | 'mediarecorder';
 
@@ -25,11 +25,34 @@ export interface ExportResult {
   hasAudio: boolean;
 }
 
+export function isLikelyMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
 function makeOutputName(originalName: string, ext: string): string {
   const base = originalName.replace(/\.[^/.]+$/, '').replace(/[^\w\-]+/g, '_') || 'video';
   return `${base}-frame2x2.${ext}`;
 }
 
+async function acquireWakeLock(): Promise<WakeLockSentinel | null> {
+  try {
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinel> };
+    };
+    if (nav.wakeLock) {
+      return await nav.wakeLock.request('screen');
+    }
+  } catch {
+    // Ignore when Wake Lock is unsupported or denied
+  }
+  return null;
+}
+
+/**
+ * Probes H.264 encoder configs preferring hardware acceleration on mobile so encoding
+ * does not stall or drop frames on phone GPUs.
+ */
 async function findSupportedVideoConfig(
   width: number,
   height: number,
@@ -39,29 +62,33 @@ async function findSupportedVideoConfig(
   if (typeof VideoEncoder === 'undefined') return null;
 
   const candidates = [
+    'avc1.4d0028', // Main L4.0 (broadest mobile HW support)
     'avc1.640028', // High L4.0
-    'avc1.640033', // High L5.1
-    'avc1.4d0028', // Main L4.0
     'avc1.420028', // Baseline L4.0
+    'avc1.640033', // High L5.1
     'avc1.42001f', // Baseline L3.1
   ];
+  const accelModes: HardwareAcceleration[] = ['prefer-hardware', 'no-preference'];
 
-  for (const codec of candidates) {
-    try {
-      const cfg: VideoEncoderConfig = {
-        codec,
-        width,
-        height,
-        bitrate,
-        framerate: fps,
-        latencyMode: 'quality',
-      };
-      const support = await VideoEncoder.isConfigSupported(cfg);
-      if (support.supported) {
-        return cfg;
+  for (const hardwareAcceleration of accelModes) {
+    for (const codec of candidates) {
+      try {
+        const cfg: VideoEncoderConfig = {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate: fps,
+          latencyMode: 'quality',
+          hardwareAcceleration,
+        };
+        const support = await VideoEncoder.isConfigSupported(cfg);
+        if (support.supported) {
+          return cfg;
+        }
+      } catch {
+        // Try next profile
       }
-    } catch {
-      // Try next codec profile
     }
   }
   return null;
@@ -94,7 +121,9 @@ async function decodeVideoAudio(
 ): Promise<AudioBuffer | null> {
   try {
     const arrayBuffer = await file.arrayBuffer();
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     const ctx = new AudioCtx({ sampleRate: targetSampleRate });
     try {
@@ -108,9 +137,138 @@ async function decodeVideoAudio(
   }
 }
 
-async function waitForEncoderDrain(encoder: VideoEncoder, maxQueue = 8): Promise<void> {
+async function waitForEncoderDrain(encoder: VideoEncoder, maxQueue = 3): Promise<void> {
   while (encoder.encodeQueueSize > maxQueue) {
     await new Promise((r) => setTimeout(r, 4));
+  }
+}
+
+/**
+ * Waits for the browser to both finish seeking AND commit the decoded frame onto the video
+ * surface so drawImage() never reads a stale/duplicate frame on iOS Safari or Android Chrome.
+ */
+async function seekVideoForExport(
+  video: HTMLVideoElement,
+  timeSec: number,
+  signal: AbortSignal,
+): Promise<void> {
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0.1;
+  const clamped = Math.max(0, Math.min(Math.max(0, duration - 0.001), timeSec));
+
+  if (Math.abs(video.currentTime - clamped) >= 0.002 || video.readyState < 2) {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        video.removeEventListener('seeked', onSeeked);
+        signal.removeEventListener('abort', onAbort);
+        clearTimeout(timer);
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const onSeeked = () => finish();
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new DOMException('Export cancelled', 'AbortError'));
+      };
+
+      // Generous 4000ms ceiling so slow mobile H.264/HEVC GOP seeks NEVER time out early
+      // and accidentally draw the previous frame twice.
+      const timer = window.setTimeout(finish, 4000);
+      video.addEventListener('seeked', onSeeked, { once: true });
+      signal.addEventListener('abort', onAbort, { once: true });
+      video.currentTime = clamped;
+    });
+  }
+
+  // Wait until decoded frame buffer is ready on mobile decoders
+  if (video.readyState < 2) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        video.removeEventListener('canplay', done);
+        clearTimeout(t);
+        resolve();
+      };
+      const t = window.setTimeout(done, 1500);
+      video.addEventListener('canplay', done, { once: true });
+    });
+  }
+
+  // Yield one paint cycle so mobile hardware decoders commit the newly seeked frame
+  // without stalling 90ms+ per frame waiting for paused requestVideoFrameCallback.
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(fallbackTimer);
+      resolve();
+    };
+    const fallbackTimer = window.setTimeout(finish, 24);
+    requestAnimationFrame(() => finish());
+  });
+}
+
+/**
+ * Attaches the hidden export <video> to the DOM offscreen (required on iOS Safari and Android
+ * Chrome so the browser does not throttle/skip decoded video frames).
+ */
+async function createExportVideoElement(url: string): Promise<HTMLVideoElement> {
+  const video = document.createElement('video');
+  video.src = url;
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  video.crossOrigin = 'anonymous';
+  video.preload = 'auto';
+  video.style.position = 'fixed';
+  video.style.left = '-9999px';
+  video.style.top = '0';
+  video.style.width = '2px';
+  video.style.height = '2px';
+  video.style.opacity = '0.01';
+  video.style.pointerEvents = 'none';
+  video.style.zIndex = '-1';
+  document.body.appendChild(video);
+
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('error', onError);
+      clearTimeout(timer);
+    };
+    const onReady = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      video.remove();
+      reject(new Error('Failed to load video for export.'));
+    };
+    const timer = window.setTimeout(onReady, 5000);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', onError);
+    video.load();
+  });
+
+  return video;
+}
+
+function destroyExportVideoElement(video: HTMLVideoElement): void {
+  try {
+    video.pause();
+    video.src = '';
+    video.load();
+    video.remove();
+  } catch {
+    // ignore cleanup errors
   }
 }
 
@@ -130,6 +288,7 @@ export async function exportVideo(
   tracker: FaceAnchorTracker | null,
   onProgress: (p: ExportProgress) => void,
   signal: AbortSignal,
+  targetFpsOverride?: number,
 ): Promise<ExportResult> {
   const { width, height } = getOutputDimensions(
     state.layout.aspectRatio,
@@ -137,42 +296,56 @@ export async function exportVideo(
     videoMeta.height,
     state.exportResolution,
   );
-  const fps = Math.max(15, Math.min(60, Math.round(videoMeta.fps || 30)));
-  const bitrate = state.exportResolution === '1080p' ? 8_000_000 : 4_500_000;
+  const rawFps = targetFpsOverride ?? videoMeta.fps ?? 30;
+  const fps = Math.max(15, Math.min(60, Math.round(rawFps)));
+  const mobile = isLikelyMobileDevice();
+  const bitrate =
+    state.exportResolution === '1080p'
+      ? mobile
+        ? 6_500_000
+        : 8_000_000
+      : mobile
+        ? 3_800_000
+        : 4_500_000;
 
-  const videoConfig = await findSupportedVideoConfig(width, height, fps, bitrate);
+  const wakeLock = await acquireWakeLock();
+  try {
+    const videoConfig = await findSupportedVideoConfig(width, height, fps, bitrate);
 
-  if (videoConfig && typeof VideoFrame !== 'undefined') {
-    try {
-      return await exportWithWebCodecs({
-        videoMeta,
-        state,
-        lockedAnchors,
-        tracker,
-        width,
-        height,
-        fps,
-        videoConfig,
-        onProgress,
-        signal,
-      });
-    } catch (err) {
-      if (signal.aborted) throw err;
-      console.warn('[Exporter] WebCodecs path failed, falling back to MediaRecorder:', err);
+    if (videoConfig && typeof VideoFrame !== 'undefined') {
+      try {
+        return await exportWithWebCodecs({
+          videoMeta,
+          state,
+          lockedAnchors,
+          tracker,
+          width,
+          height,
+          fps,
+          videoConfig,
+          onProgress,
+          signal,
+        });
+      } catch (err) {
+        if (signal.aborted) throw err;
+        console.warn('[Exporter] WebCodecs path failed, falling back to MediaRecorder:', err);
+      }
     }
-  }
 
-  return exportWithMediaRecorder({
-    videoMeta,
-    state,
-    lockedAnchors,
-    tracker,
-    width,
-    height,
-    fps,
-    onProgress,
-    signal,
-  });
+    return await exportWithMediaRecorder({
+      videoMeta,
+      state,
+      lockedAnchors,
+      tracker,
+      width,
+      height,
+      fps,
+      onProgress,
+      signal,
+    });
+  } finally {
+    wakeLock?.release().catch(() => {});
+  }
 }
 
 interface InternalExportArgs {
@@ -188,39 +361,11 @@ interface InternalExportArgs {
   signal: AbortSignal;
 }
 
-async function createHiddenVideo(url: string): Promise<HTMLVideoElement> {
-  const video = document.createElement('video');
-  video.src = url;
-  video.muted = true;
-  video.playsInline = true;
-  video.crossOrigin = 'anonymous';
-  video.preload = 'auto';
-
-  await new Promise<void>((resolve, reject) => {
-    const onReady = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = () => {
-      cleanup();
-      reject(new Error('Failed to load video for export.'));
-    };
-    const cleanup = () => {
-      video.removeEventListener('loadeddata', onReady);
-      video.removeEventListener('error', onError);
-    };
-    video.addEventListener('loadeddata', onReady);
-    video.addEventListener('error', onError);
-    video.load();
-  });
-
-  return video;
-}
-
 async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResult> {
   const { videoMeta, state, lockedAnchors, tracker, width, height, fps, videoConfig, onProgress, signal } = args;
   const duration = Math.max(0.1, videoMeta.duration);
   const totalFrames = Math.max(1, Math.floor(duration * fps));
+  const maxQueue = isLikelyMobileDevice() ? 2 : 4;
 
   onProgress({
     phase: 'preparing',
@@ -231,12 +376,15 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
     etaSeconds: null,
   });
 
-  const hiddenVideo = await createHiddenVideo(videoMeta.url);
+  const hiddenVideo = await createExportVideoElement(videoMeta.url);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) throw new Error('Could not acquire 2D canvas context for export.');
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
+  if (!ctx) {
+    destroyExportVideoElement(hiddenVideo);
+    throw new Error('Could not acquire 2D canvas context for export.');
+  }
 
   // Prepare audio (optional)
   let audioBuffer: AudioBuffer | null = null;
@@ -302,7 +450,7 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
       if (encoderError) throw encoderError;
 
       const timeSec = Math.min(duration - 0.001, i / fps);
-      await seekVideo(hiddenVideo, timeSec);
+      await seekVideoForExport(hiddenVideo, timeSec, signal);
 
       if (useLiveSmooth && tracker) {
         const sample = tracker.detectFrame(hiddenVideo, timeSec);
@@ -323,14 +471,16 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
         { timeSec },
       );
 
-      const timestampUs = Math.round((i / fps) * 1_000_000);
-      const durationUs = Math.round(1_000_000 / fps);
+      // Exact non-drifting integer microsecond timestamps
+      const timestampUs = Math.round((i * 1_000_000) / fps);
+      const nextTimestampUs = Math.round(((i + 1) * 1_000_000) / fps);
+      const durationUs = Math.max(1, nextTimestampUs - timestampUs);
       const frame = new VideoFrame(canvas, { timestamp: timestampUs, duration: durationUs });
 
-      videoEncoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
+      videoEncoder.encode(frame, { keyFrame: i % fps === 0 });
       frame.close();
 
-      await waitForEncoderDrain(videoEncoder, 8);
+      await waitForEncoderDrain(videoEncoder, maxQueue);
 
       const elapsedSec = (performance.now() - startWall) / 1000;
       const doneFraction = (i + 1) / totalFrames;
@@ -382,13 +532,13 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
           sampleRate,
           numberOfFrames: frames,
           numberOfChannels: channels,
-          timestamp: Math.round((offset / sampleRate) * 1_000_000),
+          timestamp: Math.round((offset * 1_000_000) / sampleRate),
           data: planar,
         });
         audioEncoder.encode(audioData);
         audioData.close();
 
-        if (audioEncoder.encodeQueueSize > 32) {
+        if (audioEncoder.encodeQueueSize > 24) {
           await new Promise((r) => setTimeout(r, 2));
         }
       }
@@ -437,8 +587,7 @@ async function exportWithWebCodecs(args: InternalExportArgs): Promise<ExportResu
     } catch {
       // ignore
     }
-    hiddenVideo.src = '';
-    hiddenVideo.load();
+    destroyExportVideoElement(hiddenVideo);
   }
 }
 
@@ -447,26 +596,37 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
   const duration = Math.max(0.1, videoMeta.duration);
   const totalFrames = Math.max(1, Math.floor(duration * fps));
 
-  const hiddenVideo = await createHiddenVideo(videoMeta.url);
+  const hiddenVideo = await createExportVideoElement(videoMeta.url);
   hiddenVideo.muted = false;
   hiddenVideo.volume = 1;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) throw new Error('Could not acquire 2D canvas context for export.');
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
+  if (!ctx) {
+    destroyExportVideoElement(hiddenVideo);
+    throw new Error('Could not acquire 2D canvas context for export.');
+  }
 
-  const canvasStream = canvas.captureStream(fps);
+  // Use manual frame pushing (`captureStream(0)`) so MediaRecorder ONLY captures freshly
+  // decoded & composited frames instead of stuttering on a blind wall-clock timer.
+  const canvasStream = canvas.captureStream(0);
+  const videoTrack = canvasStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack & {
+    requestFrame?: () => void;
+  };
+  const supportsManualPush = typeof videoTrack?.requestFrame === 'function';
+  const streamForRecorder = supportsManualPush ? canvasStream : canvas.captureStream(fps);
   const combinedStream = new MediaStream();
-  canvasStream.getVideoTracks().forEach((t) => combinedStream.addTrack(t));
+  streamForRecorder.getVideoTracks().forEach((t) => combinedStream.addTrack(t));
 
-  // Route video audio into MediaRecorder without playing aloud if possible
   let audioCtx: AudioContext | null = null;
   let capturedAudio = false;
   if (videoMeta.hasAudio) {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       audioCtx = new AudioCtx();
       const sourceNode = audioCtx.createMediaElementSource(hiddenVideo);
       const destNode = audioCtx.createMediaStreamDestination();
@@ -493,7 +653,12 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
 
   const recorder = new MediaRecorder(
     combinedStream,
-    selectedMime ? { mimeType: selectedMime, videoBitsPerSecond: 6_000_000 } : undefined,
+    selectedMime
+      ? {
+          mimeType: selectedMime,
+          videoBitsPerSecond: state.exportResolution === '1080p' ? 6_500_000 : 4_000_000,
+        }
+      : undefined,
   );
   const chunks: Blob[] = [];
   recorder.ondataavailable = (ev) => {
@@ -501,10 +666,16 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
   };
 
   let rafId = 0;
+  let rvfcId: number | null = null;
   let currentAnchors = { ...lockedAnchors };
   let lastTrackTime = 0;
+  let framesPushed = 0;
   const startWall = performance.now();
   const useLiveSmooth = state.tracking.enabled && state.tracking.mode === 'smooth' && tracker?.isLoaded();
+  const vWithRvfc = hiddenVideo as HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: () => void) => number;
+    cancelVideoFrameCallback?: (handle: number) => void;
+  };
 
   const stopped = new Promise<Blob>((resolve, reject) => {
     recorder.onstop = () => {
@@ -513,61 +684,94 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
     recorder.onerror = (ev) => reject(ev);
   });
 
-  const onAbort = () => {
+  const cancelLoops = () => {
     cancelAnimationFrame(rafId);
+    if (rvfcId !== null && vWithRvfc.cancelVideoFrameCallback) {
+      try {
+        vWithRvfc.cancelVideoFrameCallback(rvfcId);
+      } catch {
+        // ignore
+      }
+      rvfcId = null;
+    }
+  };
+
+  const onAbort = () => {
+    cancelLoops();
     hiddenVideo.pause();
     if (recorder.state !== 'inactive') recorder.stop();
   };
   signal.addEventListener('abort', onAbort, { once: true });
 
+  const renderOneAndPush = () => {
+    if (signal.aborted) return;
+    const t = hiddenVideo.currentTime;
+
+    if (useLiveSmooth && tracker && performance.now() - lastTrackTime > 120) {
+      lastTrackTime = performance.now();
+      const sample = tracker.detectFrame(hiddenVideo, t);
+      if (sample) {
+        currentAnchors = smoothAnchors(currentAnchors, sample, state.tracking.smoothing);
+      }
+    }
+
+    renderFrame(
+      ctx,
+      hiddenVideo,
+      videoMeta.width,
+      videoMeta.height,
+      state,
+      currentAnchors,
+      width,
+      height,
+      { timeSec: t },
+    );
+    if (supportsManualPush) {
+      videoTrack.requestFrame?.();
+    }
+    framesPushed += 1;
+
+    const frac = Math.min(1, t / duration);
+    const elapsed = (performance.now() - startWall) / 1000;
+    const eta = frac > 0.05 ? (elapsed / frac) * (1 - frac) : null;
+    onProgress({
+      phase: 'encoding',
+      progress: frac * 0.96,
+      currentFrame: Math.min(totalFrames, framesPushed),
+      totalFrames,
+      engine: 'mediarecorder',
+      etaSeconds: eta,
+    });
+  };
+
   try {
     hiddenVideo.currentTime = 0;
-    recorder.start(100);
+    recorder.start(250);
     await hiddenVideo.play();
 
-    const drawLoop = () => {
-      if (signal.aborted) return;
-      const t = hiddenVideo.currentTime;
-
-      if (useLiveSmooth && tracker && performance.now() - lastTrackTime > 60) {
-        lastTrackTime = performance.now();
-        const sample = tracker.detectFrame(hiddenVideo, t);
-        if (sample) {
-          currentAnchors = smoothAnchors(currentAnchors, sample, state.tracking.smoothing);
+    if (typeof vWithRvfc.requestVideoFrameCallback === 'function') {
+      const onVideoFrame = () => {
+        if (signal.aborted) return;
+        renderOneAndPush();
+        if (!hiddenVideo.ended && !hiddenVideo.paused && hiddenVideo.currentTime < duration - 0.01) {
+          rvfcId = vWithRvfc.requestVideoFrameCallback!(onVideoFrame);
+        } else if (recorder.state !== 'inactive') {
+          recorder.stop();
         }
-      }
-
-      renderFrame(
-        ctx,
-        hiddenVideo,
-        videoMeta.width,
-        videoMeta.height,
-        state,
-        currentAnchors,
-        width,
-        height,
-        { timeSec: t },
-      );
-
-      const frac = Math.min(1, t / duration);
-      const elapsed = (performance.now() - startWall) / 1000;
-      const eta = frac > 0.05 ? (elapsed / frac) * (1 - frac) : null;
-      onProgress({
-        phase: 'encoding',
-        progress: frac * 0.96,
-        currentFrame: Math.min(totalFrames, Math.round(frac * totalFrames)),
-        totalFrames,
-        engine: 'mediarecorder',
-        etaSeconds: eta,
-      });
-
-      if (!hiddenVideo.ended && !hiddenVideo.paused && t < duration - 0.01) {
-        rafId = requestAnimationFrame(drawLoop);
-      } else if (recorder.state !== 'inactive') {
-        recorder.stop();
-      }
-    };
-    rafId = requestAnimationFrame(drawLoop);
+      };
+      rvfcId = vWithRvfc.requestVideoFrameCallback(onVideoFrame);
+    } else {
+      const drawLoop = () => {
+        if (signal.aborted) return;
+        renderOneAndPush();
+        if (!hiddenVideo.ended && !hiddenVideo.paused && hiddenVideo.currentTime < duration - 0.01) {
+          rafId = requestAnimationFrame(drawLoop);
+        } else if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+      };
+      rafId = requestAnimationFrame(drawLoop);
+    }
 
     const blob = await stopped;
     if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
@@ -594,10 +798,8 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
     };
   } finally {
     signal.removeEventListener('abort', onAbort);
-    cancelAnimationFrame(rafId);
-    hiddenVideo.pause();
-    hiddenVideo.src = '';
-    hiddenVideo.load();
+    cancelLoops();
+    destroyExportVideoElement(hiddenVideo);
     audioCtx?.close().catch(() => {});
   }
 }

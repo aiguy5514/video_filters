@@ -22,7 +22,7 @@ import {
   isVariationModified,
 } from './presets/frame2x2';
 import { FaceAnchorTracker, seekVideo, smoothAnchors } from './engine/faceTracker';
-import { exportVideo, type ExportProgress, type ExportResult } from './engine/exporter';
+import { exportVideo, isLikelyMobileDevice, type ExportProgress, type ExportResult } from './engine/exporter';
 import { UploadDropzone } from './components/UploadDropzone';
 import { PreviewCanvas } from './components/PreviewCanvas';
 import { VariationCarousel } from './components/VariationCarousel';
@@ -61,7 +61,10 @@ export function App() {
     mode: 'locked',
     smoothing: 0.22,
   });
-  const [exportResolution, setExportResolution] = useState<EditorState['exportResolution']>('1080p');
+  const [exportResolution, setExportResolution] = useState<EditorState['exportResolution']>(() =>
+    isLikelyMobileDevice() ? '720p' : '1080p',
+  );
+  const [exportFps, setExportFps] = useState<number>(30);
   const [showGuides, setShowGuides] = useState(false);
 
   const activeVariation =
@@ -519,6 +522,7 @@ export function App() {
         trackerRef.current,
         (prog) => setExportProgress(prog),
         abort.signal,
+        exportFps,
       );
       setExportResult(result);
     } catch (err) {
@@ -531,7 +535,7 @@ export function App() {
       setIsExporting(false);
       exportAbortRef.current = null;
     }
-  }, [videoMeta, state]);
+  }, [videoMeta, state, exportFps]);
 
   const handleCancelExport = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -701,11 +705,13 @@ export function App() {
           videoMeta={videoMeta}
           aspectRatio={state.layout.aspectRatio}
           resolution={exportResolution}
+          exportFps={exportFps}
           isExporting={isExporting}
           progress={exportProgress}
           result={exportResult}
           error={exportError}
           onChangeResolution={setExportResolution}
+          onChangeFps={setExportFps}
           onStartExport={() => void handleStartExport()}
           onCancelExport={handleCancelExport}
           onClose={() => {

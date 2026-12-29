@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { X, Download, Film, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { X, Download, Film, CheckCircle2, AlertCircle, Loader2, Smartphone } from 'lucide-react';
 import type { ExportResolution, VideoMetadata } from '../types/editor';
-import type { ExportProgress, ExportResult } from '../engine/exporter';
+import { isLikelyMobileDevice, type ExportProgress, type ExportResult } from '../engine/exporter';
 import { getOutputDimensions } from '../engine/compositor';
 
 interface ExportModalProps {
@@ -9,11 +9,13 @@ interface ExportModalProps {
   videoMeta: VideoMetadata;
   aspectRatio: '9:16' | '4:5' | '1:1' | 'source';
   resolution: ExportResolution;
+  exportFps: number;
   isExporting: boolean;
   progress: ExportProgress | null;
   result: ExportResult | null;
   error: string | null;
   onChangeResolution: (res: ExportResolution) => void;
+  onChangeFps: (fps: number) => void;
   onStartExport: () => void;
   onCancelExport: () => void;
   onClose: () => void;
@@ -29,16 +31,19 @@ export function ExportModal({
   videoMeta,
   aspectRatio,
   resolution,
+  exportFps,
   isExporting,
   progress,
   result,
   error,
   onChangeResolution,
+  onChangeFps,
   onStartExport,
   onCancelExport,
   onClose,
 }: ExportModalProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const mobile = isLikelyMobileDevice();
 
   useEffect(() => {
     if (!result) {
@@ -55,7 +60,7 @@ export function ExportModal({
   if (!isOpen) return null;
 
   const dims = getOutputDimensions(aspectRatio, videoMeta.width, videoMeta.height, resolution);
-  const fps = Math.max(15, Math.min(60, Math.round(videoMeta.fps || 30)));
+  const fps = exportFps;
   const pct = progress ? Math.round(progress.progress * 100) : 0;
 
   const handleDownload = () => {
@@ -107,7 +112,9 @@ export function ExportModal({
                             : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/20'
                         }`}
                       >
-                        <div className="text-sm font-semibold">{res === '1080p' ? '1080p HD' : '720p Fast'}</div>
+                        <div className="text-sm font-semibold">
+                          {res === '1080p' ? '1080p HD' : mobile ? '720p Smooth' : '720p Fast'}
+                        </div>
                         <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
                           {d.width}×{d.height} · {fps} fps
                         </div>
@@ -116,6 +123,36 @@ export function ExportModal({
                   })}
                 </div>
               </div>
+
+              <div className="space-y-2">
+                <span className="text-xs font-medium text-zinc-300">Frame Rate</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[24, 30, 60].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onChangeFps(val)}
+                      className={`rounded-xl border py-2 text-xs font-semibold transition ${
+                        exportFps === val
+                          ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
+                          : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                      }`}
+                    >
+                      {val} fps{val === 30 ? ' (Rec)' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {mobile && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
+                  <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <span>
+                    For smoothest phone exports with zero dropped frames, keep this tab open and
+                    screen awake while rendering (720p · 30 fps recommended).
+                  </span>
+                </div>
+              )}
 
               <div className="rounded-xl border border-white/[0.07] bg-black/30 p-3.5 text-xs space-y-1.5 text-zinc-400">
                 <div className="flex justify-between">
