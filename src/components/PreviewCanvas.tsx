@@ -344,33 +344,33 @@ export function PreviewCanvas({
             </span>
           </div>
         )}
-
-        {/* Mobile/touch crop lock toggle so accidental swipes NEVER move video crops */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCropUnlocked();
-          }}
-          className={`absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition lg:hidden ${
-            cropUnlocked
-              ? 'border-amber-400/70 bg-amber-400 text-zinc-950 shadow-lg'
-              : 'border-white/20 bg-black/70 text-zinc-200'
-          }`}
-        >
-          {cropUnlocked ? (
-            <>
-              <Move className="h-3 w-3" />
-              Done cropping
-            </>
-          ) : (
-            <>
-              <Lock className="h-3 w-3 text-amber-300" />
-              Adjust crop
-            </>
-          )}
-        </button>
       </div>
+
+      {/* Mobile/touch crop lock toggle pinned to outer stage corner so it never covers the video */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleCropUnlocked();
+        }}
+        className={`absolute bottom-2 right-2.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition lg:hidden ${
+          cropUnlocked
+            ? 'border-amber-400/70 bg-amber-400 text-zinc-950 shadow-lg'
+            : 'border-white/20 bg-black/75 text-zinc-200'
+        }`}
+      >
+        {cropUnlocked ? (
+          <>
+            <Move className="h-3 w-3" />
+            Done
+          </>
+        ) : (
+          <>
+            <Lock className="h-3 w-3 text-amber-300" />
+            Adjust crop
+          </>
+        )}
+      </button>
     </div>
   );
 }

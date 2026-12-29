@@ -66,8 +66,10 @@ export function App() {
   );
   const [exportFps, setExportFps] = useState<number>(30);
   const [showGuides, setShowGuides] = useState(false);
-  // On touch phones, lock direct canvas pan by default so scrolling/swiping never drags the crop
-  const [cropUnlocked, setCropUnlocked] = useState<boolean>(() => !isLikelyMobileDevice());
+  // On touch phones or narrow viewports, lock direct canvas pan by default so swipes never drag the crop
+  const [cropUnlocked, setCropUnlocked] = useState<boolean>(
+    () => !isLikelyMobileDevice() && (typeof window === 'undefined' || window.innerWidth >= 1024),
+  );
 
   const activeVariation =
     variationMap[activeVariationId] ?? VARIATION_PRESETS[0].defaults;
