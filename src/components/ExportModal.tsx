@@ -251,7 +251,7 @@ export function ExportModal({
                   </span>
                 </div>
                 <p className="pl-6 font-mono text-[10px] text-emerald-300/80">
-                  {result.engine === 'webcodecs-mp4' ? 'WebCodecs H.264 MP4' : 'MediaRecorder'} ·{' '}
+                  {result.engine === 'webcodecs-mp4' ? 'Direct WebCodecs MP4' : 'MediaRecorder Fallback'} ·{' '}
                   {result.frameCount} frames · {result.fps} fps
                 </p>
               </div>
