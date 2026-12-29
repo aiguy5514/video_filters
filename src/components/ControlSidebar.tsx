@@ -1,0 +1,714 @@
+import { useState } from 'react';
+import {
+  LayoutGrid,
+  ScanFace,
+  SlidersHorizontal,
+  Sparkles,
+  Link2,
+  Unlink2,
+  RotateCcw,
+  FlipHorizontal2,
+  FlipVertical2,
+  Crosshair,
+} from 'lucide-react';
+import type {
+  AnchorMode,
+  AspectRatioOption,
+  EditorState,
+  FilterConfig,
+  FilterPresetId,
+  QuadrantConfig,
+  QuadrantId,
+  TrackerStatus,
+} from '../types/editor';
+import {
+  EMOJI_PRESET_CHIPS,
+  FILTER_PRESETS,
+  LAYOUT_PRESETS,
+  QUADRANT_LABELS,
+} from '../presets/frame2x2';
+
+interface ControlSidebarProps {
+  state: EditorState;
+  activeQuadrant: QuadrantId;
+  trackerStatus: TrackerStatus;
+  onSelectQuadrant: (id: QuadrantId) => void;
+  onUpdateQuadrant: (id: QuadrantId, patch: Partial<QuadrantConfig>) => void;
+  onToggleLinkLipTwins: () => void;
+  onResetQuadrant: (id: QuadrantId) => void;
+  onResetAll: () => void;
+  onApplyLayoutPreset: (presetId: string) => void;
+  onUpdateLayout: (patch: Partial<EditorState['layout']>) => void;
+  onApplyFilterPreset: (presetId: FilterPresetId) => void;
+  onUpdateFilter: (patch: Partial<FilterConfig>) => void;
+  onUpdateOverlay: (patch: Partial<EditorState['overlay']>) => void;
+  onUpdateTracking: (patch: Partial<EditorState['tracking']>) => void;
+  onRedetect: () => void;
+}
+
+type TabId = 'framing' | 'track' | 'look' | 'overlay';
+
+const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'framing', label: 'Framing', icon: LayoutGrid },
+  { id: 'track', label: 'Track', icon: ScanFace },
+  { id: 'look', label: 'Look', icon: SlidersHorizontal },
+  { id: 'overlay', label: 'Overlay', icon: Sparkles },
+];
+
+const ANCHOR_OPTIONS: Array<{ id: AnchorMode; label: string }> = [
+  { id: 'full', label: 'Full' },
+  { id: 'lips', label: 'Lips' },
+  { id: 'face', label: 'Face' },
+  { id: 'manual', label: 'Manual' },
+];
+
+const ROTATION_STEPS = [-90, 0, 90, 180];
+
+const ASPECT_OPTIONS: Array<{ id: AspectRatioOption; label: string }> = [
+  { id: '9:16', label: '9:16' },
+  { id: '4:5', label: '4:5' },
+  { id: '1:1', label: '1:1' },
+  { id: 'source', label: 'Source' },
+];
+
+function SliderRow({
+  label,
+  value,
+  display,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  display: string;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-zinc-300">{label}</span>
+        <span className="font-mono text-[11px] tabular-nums text-zinc-400">{display}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="studio-slider"
+      />
+    </div>
+  );
+}
+
+export function ControlSidebar({
+  state,
+  activeQuadrant,
+  trackerStatus,
+  onSelectQuadrant,
+  onUpdateQuadrant,
+  onToggleLinkLipTwins,
+  onResetQuadrant,
+  onResetAll,
+  onApplyLayoutPreset,
+  onUpdateLayout,
+  onApplyFilterPreset,
+  onUpdateFilter,
+  onUpdateOverlay,
+  onUpdateTracking,
+  onRedetect,
+}: ControlSidebarProps) {
+  const [activeTab, setActiveTab] = useState<TabId>('framing');
+  const q = state.quadrants[activeQuadrant];
+  const isLipTwin = activeQuadrant === 'tr' || activeQuadrant === 'bl';
+
+  return (
+    <aside className="flex w-full flex-col border-t border-white/[0.08] bg-[#121218] lg:h-full lg:min-h-0 lg:w-[332px] lg:shrink-0 lg:border-l lg:border-t-0">
+      {/* Tabs */}
+      <div className="grid grid-cols-4 border-b border-white/[0.08] p-1.5">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
+                active
+                  ? 'bg-amber-400/15 text-amber-300 shadow-inner'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Panel body */}
+      <div className="studio-scroll flex-1 overflow-y-auto p-4 space-y-5">
+        {activeTab === 'framing' && (
+          <>
+            {/* Interactive 2x2 tile selector */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Select Quadrant
+                </span>
+                <button
+                  type="button"
+                  onClick={onResetAll}
+                  className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition hover:text-amber-300"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset all
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-black/30 p-1.5">
+                {(['tl', 'tr', 'bl', 'br'] as QuadrantId[]).map((id) => {
+                  const tile = state.quadrants[id];
+                  const selected = activeQuadrant === id;
+                  const paired = state.linkLipTwins && isLipTwin && (id === 'tr' || id === 'bl');
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSelectQuadrant(id)}
+                      className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left transition ${
+                        selected
+                          ? 'border-amber-400/70 bg-amber-400/15 text-white'
+                          : paired
+                            ? 'border-amber-400/25 bg-amber-400/[0.06] text-zinc-200'
+                            : 'border-white/[0.06] bg-white/[0.03] text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between">
+                        <span className="text-xs font-semibold">{id.toUpperCase()}</span>
+                        <span className="font-mono text-[10px] text-zinc-400">
+                          {tile.rotationDeg > 0 ? `+${tile.rotationDeg}°` : `${tile.rotationDeg}°`}
+                        </span>
+                      </div>
+                      <span className="mt-0.5 text-[10px] capitalize text-zinc-400">
+                        {tile.anchorMode} · {tile.zoom.toFixed(2)}×
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Link TR & BL lips toggle */}
+            <button
+              type="button"
+              onClick={onToggleLinkLipTwins}
+              className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+                state.linkLipTwins
+                  ? 'border-amber-400/35 bg-amber-400/10 text-amber-200'
+                  : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                {state.linkLipTwins ? <Link2 className="h-3.5 w-3.5" /> : <Unlink2 className="h-3.5 w-3.5" />}
+                Link lip twins (TR ↔ BL)
+              </span>
+              <span className="text-[10px] uppercase tracking-wider opacity-80">
+                {state.linkLipTwins ? 'On' : 'Off'}
+              </span>
+            </button>
+
+            {/* Anchor mode */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-300">
+                  {QUADRANT_LABELS[activeQuadrant]} Target
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onResetQuadrant(activeQuadrant)}
+                  className="text-[11px] text-zinc-500 transition hover:text-amber-300"
+                >
+                  Reset tile
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-black/30 p-1">
+                {ANCHOR_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateQuadrant(activeQuadrant, { anchorMode: opt.id })}
+                    className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
+                      q.anchorMode === opt.id
+                        ? 'bg-zinc-100 text-zinc-950 shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Zoom & pan sliders */}
+            <div className="space-y-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+              <SliderRow
+                label="Zoom"
+                value={q.zoom}
+                display={`${q.zoom.toFixed(2)}×`}
+                min={1}
+                max={4.5}
+                step={0.02}
+                onChange={(zoom) => onUpdateQuadrant(activeQuadrant, { zoom })}
+              />
+              <SliderRow
+                label="Pan X"
+                value={q.offsetX}
+                display={`${(q.offsetX * 100).toFixed(0)}%`}
+                min={-0.45}
+                max={0.45}
+                step={0.005}
+                onChange={(offsetX) => onUpdateQuadrant(activeQuadrant, { offsetX })}
+              />
+              <SliderRow
+                label="Pan Y"
+                value={q.offsetY}
+                display={`${(q.offsetY * 100).toFixed(0)}%`}
+                min={-0.45}
+                max={0.45}
+                step={0.005}
+                onChange={(offsetY) => onUpdateQuadrant(activeQuadrant, { offsetY })}
+              />
+            </div>
+
+            {/* Rotation & Flip */}
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-zinc-300">Rotation</span>
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    {q.rotationDeg > 0 ? `+${q.rotationDeg}°` : `${q.rotationDeg}°`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {ROTATION_STEPS.map((deg) => (
+                    <button
+                      key={deg}
+                      type="button"
+                      onClick={() => onUpdateQuadrant(activeQuadrant, { rotationDeg: deg })}
+                      className={`rounded-lg border py-1.5 font-mono text-[11px] transition ${
+                        q.rotationDeg === deg
+                          ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
+                          : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {deg > 0 ? `+${deg}°` : `${deg}°`}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={-180}
+                  max={180}
+                  step={1}
+                  value={q.rotationDeg}
+                  onChange={(e) =>
+                    onUpdateQuadrant(activeQuadrant, { rotationDeg: Number(e.target.value) })
+                  }
+                  className="studio-slider mt-1"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onUpdateQuadrant(activeQuadrant, { flipX: !q.flipX })}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition ${
+                    q.flipX
+                      ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <FlipHorizontal2 className="h-3.5 w-3.5" />
+                  Flip H
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateQuadrant(activeQuadrant, { flipY: !q.flipY })}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition ${
+                    q.flipY
+                      ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <FlipVertical2 className="h-3.5 w-3.5" />
+                  Flip V
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'track' && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-white">Auto Face &amp; Lip Detection</p>
+                  <p className="text-[11px] text-zinc-500">Runs locally via MediaPipe WASM</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateTracking({ enabled: !state.tracking.enabled })}
+                  className={`relative h-6 w-11 rounded-full transition-colors ${
+                    state.tracking.enabled ? 'bg-amber-400' : 'bg-white/15'
+                  }`}
+                  aria-label="Toggle auto face detection"
+                >
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-zinc-950 shadow transition-transform ${
+                      state.tracking.enabled ? 'left-[22px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/30 p-1">
+                <button
+                  type="button"
+                  onClick={() => onUpdateTracking({ mode: 'locked' })}
+                  className={`rounded-lg py-2 text-xs font-medium transition ${
+                    state.tracking.mode === 'locked'
+                      ? 'bg-amber-400 text-zinc-950'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Locked Crop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateTracking({ mode: 'smooth' })}
+                  className={`rounded-lg py-2 text-xs font-medium transition ${
+                    state.tracking.mode === 'smooth'
+                      ? 'bg-amber-400 text-zinc-950'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Smooth Live
+                </button>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-zinc-400">
+                {state.tracking.mode === 'locked'
+                  ? 'Detects face & lips once and locks every quadrant in place with zero camera jitter — matches the reference screenshot.'
+                  : 'Follows head and lip movement smoothly across the clip during playback and export.'}
+              </p>
+
+              {state.tracking.mode === 'smooth' && (
+                <SliderRow
+                  label="Follow Speed"
+                  value={state.tracking.smoothing}
+                  display={`${Math.round(state.tracking.smoothing * 100)}%`}
+                  min={0.05}
+                  max={0.6}
+                  step={0.01}
+                  onChange={(smoothing) => onUpdateTracking({ smoothing })}
+                />
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onRedetect}
+              disabled={trackerStatus === 'loading'}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/15 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25 disabled:opacity-50"
+            >
+              <Crosshair className="h-4 w-4" />
+              {trackerStatus === 'loading' ? 'Detecting face…' : 'Re-detect at current frame'}
+            </button>
+
+            <div className="rounded-xl border border-white/[0.06] bg-black/25 p-3 text-[11px] text-zinc-400">
+              <span className="font-semibold text-zinc-300">Status: </span>
+              {trackerStatus === 'detected' && 'Face landmarks locked cleanly.'}
+              {trackerStatus === 'loading' && 'Loading MediaPipe Face Landmarker model…'}
+              {trackerStatus === 'fallback' &&
+                'No face detected on scanned frames — drag any quadrant directly to position it manually.'}
+              {trackerStatus === 'error' &&
+                'Model unavailable offline — drag any quadrant manually to frame your video.'}
+              {(trackerStatus === 'idle' || trackerStatus === 'ready') && 'Ready to detect.'}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'look' && (
+          <div className="space-y-5">
+            {/* Layout Presets */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Layout Preset
+              </span>
+              <div className="space-y-1.5">
+                {LAYOUT_PRESETS.map((preset) => {
+                  const active = state.layout.presetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onApplyLayoutPreset(preset.id)}
+                      className={`flex w-full flex-col rounded-xl border px-3 py-2.5 text-left transition ${
+                        active
+                          ? 'border-amber-400/60 bg-amber-400/12 text-white'
+                          : 'border-white/[0.07] bg-white/[0.02] text-zinc-300 hover:border-white/15'
+                      }`}
+                    >
+                      <span className="text-xs font-semibold">{preset.label}</span>
+                      <span className="text-[11px] text-zinc-500">{preset.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Aspect Ratio */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Canvas Aspect Ratio
+              </span>
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-black/30 p-1">
+                {ASPECT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateLayout({ aspectRatio: opt.id })}
+                    className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
+                      state.layout.aspectRatio === opt.id
+                        ? 'bg-zinc-100 text-zinc-950'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Split & Divider */}
+            <div className="space-y-3.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+              <SliderRow
+                label="Vertical Split"
+                value={state.layout.splitX}
+                display={`${Math.round(state.layout.splitX * 100)}%`}
+                min={0.25}
+                max={0.75}
+                step={0.005}
+                onChange={(splitX) => onUpdateLayout({ splitX })}
+              />
+              <SliderRow
+                label="Horizontal Split"
+                value={state.layout.splitY}
+                display={`${Math.round(state.layout.splitY * 100)}%`}
+                min={0.25}
+                max={0.75}
+                step={0.005}
+                onChange={(splitY) => onUpdateLayout({ splitY })}
+              />
+              <SliderRow
+                label="Divider Gap"
+                value={state.layout.gapPx}
+                display={`${state.layout.gapPx} px`}
+                min={0}
+                max={20}
+                step={1}
+                onChange={(gapPx) => onUpdateLayout({ gapPx })}
+              />
+              {state.layout.gapPx > 0 && (
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <span className="text-zinc-300">Divider Color</span>
+                  <div className="flex items-center gap-1.5">
+                    {['#ffffff', '#000000', '#fbbf24', '#f43f5e'].map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => onUpdateLayout({ dividerColor: hex })}
+                        style={{ backgroundColor: hex }}
+                        className={`h-5 w-5 rounded-full border transition ${
+                          state.layout.dividerColor === hex
+                            ? 'scale-110 border-amber-400 ring-2 ring-amber-400/40'
+                            : 'border-white/25'
+                        }`}
+                        aria-label={`Set divider color ${hex}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Color Presets */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Color Look
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(Object.keys(FILTER_PRESETS) as FilterPresetId[]).map((pid) => {
+                  const p = FILTER_PRESETS[pid];
+                  const active = state.filter.preset === pid;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => onApplyFilterPreset(pid)}
+                      className={`rounded-xl border px-3 py-2 text-left transition ${
+                        active
+                          ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
+                          : 'border-white/[0.07] bg-white/[0.02] text-zinc-300 hover:border-white/15'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{p.label}</div>
+                      <div className="line-clamp-1 text-[10px] text-zinc-500">{p.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Fine Color Sliders */}
+            <div className="space-y-3.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+              <SliderRow
+                label="Warmth"
+                value={state.filter.warmth}
+                display={`${state.filter.warmth > 0 ? '+' : ''}${state.filter.warmth}`}
+                min={-40}
+                max={80}
+                step={1}
+                onChange={(warmth) => onUpdateFilter({ warmth })}
+              />
+              <SliderRow
+                label="Glow"
+                value={state.filter.glow}
+                display={`${state.filter.glow}%`}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(glow) => onUpdateFilter({ glow })}
+              />
+              <SliderRow
+                label="Brightness"
+                value={state.filter.brightness}
+                display={`${state.filter.brightness}%`}
+                min={60}
+                max={140}
+                step={1}
+                onChange={(brightness) => onUpdateFilter({ brightness })}
+              />
+              <SliderRow
+                label="Contrast"
+                value={state.filter.contrast}
+                display={`${state.filter.contrast}%`}
+                min={60}
+                max={140}
+                step={1}
+                onChange={(contrast) => onUpdateFilter({ contrast })}
+              />
+              <SliderRow
+                label="Saturation"
+                value={state.filter.saturation}
+                display={`${state.filter.saturation}%`}
+                min={0}
+                max={180}
+                step={1}
+                onChange={(saturation) => onUpdateFilter({ saturation })}
+              />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'overlay' && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-white">Center Overlay</p>
+                  <p className="text-[11px] text-zinc-500">Optional emoji or caption at center seam</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateOverlay({ enabled: !state.overlay.enabled })}
+                  className={`relative h-6 w-11 rounded-full transition-colors ${
+                    state.overlay.enabled ? 'bg-amber-400' : 'bg-white/15'
+                  }`}
+                  aria-label="Toggle center overlay"
+                >
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-zinc-950 shadow transition-transform ${
+                      state.overlay.enabled ? 'left-[22px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {state.overlay.enabled && (
+                <div className="space-y-3.5 pt-2">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-300">Center Emojis</label>
+                    <input
+                      type="text"
+                      value={state.overlay.centerEmoji}
+                      onChange={(e) => onUpdateOverlay({ centerEmoji: e.target.value })}
+                      placeholder="🤍✨🌻"
+                      className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-amber-400/60"
+                    />
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {EMOJI_PRESET_CHIPS.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => onUpdateOverlay({ centerEmoji: chip })}
+                          className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs transition hover:border-amber-400/40"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <SliderRow
+                    label="Emoji Size"
+                    value={state.overlay.emojiSize}
+                    display={`${state.overlay.emojiSize} px`}
+                    min={28}
+                    max={120}
+                    step={2}
+                    onChange={(emojiSize) => onUpdateOverlay({ emojiSize })}
+                  />
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-300">Caption (Optional)</label>
+                    <input
+                      type="text"
+                      value={state.overlay.caption}
+                      onChange={(e) => onUpdateOverlay({ caption: e.target.value })}
+                      placeholder="Add short text above center…"
+                      maxLength={60}
+                      className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-zinc-500">
+              By default, overlays are off so your exported video stays completely clean with no
+              watermarks or UI chrome.
+            </p>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
