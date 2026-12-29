@@ -19,11 +19,17 @@ export type LayoutMode =
   | 'disposable'
   | 'booth-4'
   | 'y2k-blush'
-  | 'fisheye';
+  | 'fisheye'
+  | 'enl-stack'
+  | 'eyes-banner'
+  | 'eye-lip-trio'
+  | 'beat-zoom'
+  | 'mosaic-5'
+  | 'echo-bars';
 
 export type VisualEffect = 'none' | 'vignette' | 'film-grain' | 'rgb-split';
 
-export type AnchorMode = 'full' | 'lips' | 'face' | 'manual';
+export type AnchorMode = 'full' | 'lips' | 'face' | 'eyes' | 'nose' | 'leftEye' | 'rightEye' | 'manual';
 
 export type AspectRatioOption = '9:16' | '4:5' | '1:1' | 'source';
 
@@ -86,6 +92,8 @@ export interface FaceAnchors {
   detected: boolean;
   lips: { x: number; y: number };
   face: { x: number; y: number };
+  eyes?: { x: number; y: number };
+  nose?: { x: number; y: number };
   leftCheek?: { x: number; y: number };
   rightCheek?: { x: number; y: number };
   leftEye?: { x: number; y: number };

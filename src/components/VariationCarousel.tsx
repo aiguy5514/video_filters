@@ -26,6 +26,59 @@ function MiniLayoutIcon({
     gapPx > 0 ? { backgroundColor: dividerColor } : { backgroundColor: 'rgba(255,255,255,0.2)' };
 
   switch (mode) {
+    case 'enl-stack':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[1.5px] overflow-hidden rounded-md bg-black p-[1px] ring-1 ring-white/25">
+          <div className="flex-1 bg-gradient-to-r from-sky-400 to-zinc-700" />
+          <div className="flex-1 bg-gradient-to-r from-amber-300 to-orange-600" />
+          <div className="flex-1 bg-gradient-to-r from-rose-400 to-pink-700" />
+        </div>
+      );
+    case 'eyes-banner':
+      return (
+        <div className="relative flex h-10 w-7 items-center overflow-hidden rounded-md bg-zinc-900 ring-1 ring-white/25">
+          <div className="h-[10px] w-full border-y border-white/90 bg-gradient-to-r from-sky-400 via-cyan-300 to-blue-500" />
+        </div>
+      );
+    case 'eye-lip-trio':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[1.5px] overflow-hidden rounded-md bg-black p-[1px] ring-1 ring-white/25">
+          <div className="grid h-[48%] grid-cols-2 gap-[1.5px]">
+            <div className="bg-gradient-to-br from-fuchsia-400 to-purple-700" />
+            <div className="bg-gradient-to-bl from-fuchsia-400 to-purple-700" />
+          </div>
+          <div className="flex-1 bg-gradient-to-r from-rose-400 via-pink-500 to-rose-600" />
+        </div>
+      );
+    case 'beat-zoom':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-gradient-to-tr from-zinc-950 via-red-600/80 to-amber-400 ring-1 ring-white/25">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 text-white drop-shadow" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+        </div>
+      );
+    case 'mosaic-5':
+      return (
+        <div className="grid h-10 w-7 grid-cols-[1.2fr_1fr] gap-[1.5px] overflow-hidden rounded-md bg-black p-[1px] ring-1 ring-white/25">
+          <div className="bg-gradient-to-b from-teal-300 to-emerald-800" />
+          <div className="flex flex-col gap-[1.5px]">
+            <div className="flex-1 bg-sky-400" />
+            <div className="flex-1 bg-amber-400" />
+            <div className="flex-1 bg-rose-400" />
+          </div>
+        </div>
+      );
+    case 'echo-bars':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[1px] overflow-hidden rounded-md bg-black p-[1px] ring-1 ring-white/25">
+          <div className="flex-1 bg-violet-400" />
+          <div className="flex-1 bg-rose-400" />
+          <div className="flex-1 bg-indigo-400" />
+          <div className="flex-1 bg-rose-400" />
+          <div className="flex-1 bg-violet-400" />
+        </div>
+      );
     case 'vhs-cam':
       return (
         <div className="relative flex h-10 w-7 flex-col justify-between overflow-hidden rounded-md bg-zinc-900 p-[2.5px] ring-1 ring-white/25">

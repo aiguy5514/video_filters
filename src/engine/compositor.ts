@@ -162,7 +162,54 @@ export function getQuadrantRects(
     case 'disposable':
     case 'y2k-blush':
     case 'fisheye':
+    case 'beat-zoom':
       return [{ id: 'tl', x: 0, y: 0, w: width, h: height }];
+    case 'eyes-banner': {
+      const bandH = height * 0.24;
+      const bandY = (height - bandH) / 2;
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: height },
+        { id: 'tr', x: 0, y: bandY, w: width, h: bandH },
+      ];
+    }
+    case 'eye-lip-trio': {
+      const topH = Math.round(height * layout.splitY);
+      const halfW = Math.max(1, width * layout.splitX - halfGap);
+      return [
+        { id: 'tl', x: 0, y: 0, w: halfW, h: Math.max(1, topH - halfGap) },
+        { id: 'tr', x: halfW + gap, y: 0, w: Math.max(1, width - halfW - gap), h: Math.max(1, topH - halfGap) },
+        { id: 'bl', x: 0, y: topH + halfGap, w: width, h: Math.max(1, height - topH - halfGap) },
+      ];
+    }
+    case 'enl-stack': {
+      const bandH = Math.max(1, (height - gap * 2) / 3);
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: bandH },
+        { id: 'bl', x: 0, y: bandH + gap, w: width, h: bandH },
+        { id: 'br', x: 0, y: (bandH + gap) * 2, w: width, h: bandH },
+      ];
+    }
+    case 'mosaic-5': {
+      const leftW = Math.round(width * layout.splitX) - halfGap;
+      const rightX = Math.round(width * layout.splitX) + halfGap;
+      const rightW = Math.max(1, width - rightX);
+      const rowH = Math.max(1, (height - gap * 2) / 3);
+      return [
+        { id: 'tl', x: 0, y: 0, w: Math.max(1, leftW), h: height },
+        { id: 'tr', x: rightX, y: 0, w: rightW, h: rowH },
+        { id: 'bl', x: rightX, y: rowH + gap, w: rightW, h: rowH },
+        { id: 'br', x: rightX, y: (rowH + gap) * 2, w: rightW, h: rowH },
+      ];
+    }
+    case 'echo-bars': {
+      const bH = Math.max(1, (height - gap * 4) / 5);
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: bH },
+        { id: 'tr', x: 0, y: bH + gap, w: width, h: bH },
+        { id: 'bl', x: 0, y: (bH + gap) * 2, w: width, h: bH },
+        { id: 'br', x: 0, y: (bH + gap) * 3, w: width, h: bH },
+      ];
+    }
     case 'booth-4': {
       const padX = Math.round(width * 0.085);
       const padTop = Math.round(height * 0.042);
@@ -233,7 +280,39 @@ export function getQuadrantAtPoint(
     case 'disposable':
     case 'y2k-blush':
     case 'fisheye':
+    case 'beat-zoom':
       return 'tl';
+    case 'eyes-banner': {
+      const bandH = height * 0.24;
+      const bandY = (height - bandH) / 2;
+      return y >= bandY && y <= bandY + bandH ? 'tr' : 'tl';
+    }
+    case 'eye-lip-trio': {
+      const topH = height * layout.splitY;
+      if (y < topH) return x < width * layout.splitX ? 'tl' : 'tr';
+      return 'bl';
+    }
+    case 'enl-stack': {
+      const f = y / height;
+      if (f < 1 / 3) return 'tl';
+      if (f < 2 / 3) return 'bl';
+      return 'br';
+    }
+    case 'mosaic-5': {
+      if (x < width * layout.splitX) return 'tl';
+      const f = y / height;
+      if (f < 1 / 3) return 'tr';
+      if (f < 2 / 3) return 'bl';
+      return 'br';
+    }
+    case 'echo-bars': {
+      const f = y / height;
+      if (f < 0.2) return 'tl';
+      if (f < 0.4) return 'tr';
+      if (f < 0.6) return 'bl';
+      if (f < 0.8) return 'br';
+      return 'tl';
+    }
     case 'booth-4': {
       const f = y / height;
       if (f < 0.25) return 'tl';
@@ -293,6 +372,14 @@ export function resolveAnchorPoint(
       return anchors.lips;
     case 'face':
       return anchors.face;
+    case 'eyes':
+      return anchors.eyes ?? { x: anchors.face.x, y: Math.max(0.1, anchors.face.y - 0.08) };
+    case 'nose':
+      return anchors.nose ?? { x: anchors.face.x, y: anchors.face.y + 0.02 };
+    case 'leftEye':
+      return anchors.leftEye ?? { x: Math.max(0.1, anchors.face.x - 0.1), y: Math.max(0.1, anchors.face.y - 0.08) };
+    case 'rightEye':
+      return anchors.rightEye ?? { x: Math.min(0.9, anchors.face.x + 0.1), y: Math.max(0.1, anchors.face.y - 0.08) };
     case 'full':
     case 'manual':
     default:
@@ -914,6 +1001,97 @@ export function renderFrame(
     }
     ctx.filter = 'none';
     ctx.restore();
+  } else if (mode === 'beat-zoom') {
+    const beatLen = 1.05;
+    const beatIdx = Math.floor(t / beatLen) % 4;
+    const beatFrac = (t % beatLen) / beatLen;
+    const punch = 1 - Math.pow(1 - beatFrac, 3);
+    const baseQ = state.quadrants.tl;
+
+    const seq: Array<{ mode: QuadrantConfig['anchorMode']; z0: number; z1: number; rot: number; flipX: boolean }> = [
+      { mode: 'eyes', z0: 2.35, z1: 2.0, rot: -2, flipX: false },
+      { mode: 'lips', z0: 2.85, z1: 2.35, rot: 2, flipX: false },
+      { mode: 'nose', z0: 2.55, z1: 2.15, rot: -3, flipX: true },
+      { mode: 'full', z0: 1.32, z1: 1.02, rot: 0, flipX: false },
+    ];
+    const step = seq[beatIdx];
+    const dynamicQ: QuadrantConfig = {
+      ...baseQ,
+      anchorMode: step.mode,
+      zoom: (step.z0 + (step.z1 - step.z0) * punch) * Math.max(0.8, baseQ.zoom),
+      rotationDeg: step.rot + baseQ.rotationDeg,
+      flipX: step.flipX ? !baseQ.flipX : baseQ.flipX,
+    };
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], dynamicQ, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    if (beatFrac < 0.14) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 255, 255, ${((1 - beatFrac / 0.14) * 0.42).toFixed(3)})`;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+  } else if (mode === 'eyes-banner') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(
+      ctx,
+      source,
+      sw,
+      sh,
+      rects[0],
+      state.quadrants.tl,
+      anchors,
+      `${filterStr !== 'none' ? filterStr + ' ' : ''}brightness(0.55) contrast(1.08)`,
+      rgbStrength,
+    );
+    ctx.restore();
+
+    const band = rects[1];
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 40 * scaleFactor;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(band.x, band.y, band.w, band.h);
+    ctx.shadowColor = 'transparent';
+    ctx.beginPath();
+    ctx.rect(band.x, band.y, band.w, band.h);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, band, state.quadrants.tr, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    const lw = Math.max(2, layout.gapPx * scaleFactor);
+    ctx.save();
+    ctx.fillStyle = layout.dividerColor || '#ffffff';
+    ctx.fillRect(0, band.y - lw / 2, outputW, lw);
+    ctx.fillRect(0, band.y + band.h - lw / 2, outputW, lw);
+    ctx.restore();
+  } else if (mode === 'echo-bars') {
+    for (const rect of rects) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      drawSourceInClip(ctx, source, sw, sh, rect, state.quadrants[rect.id], anchors, filterStr, rgbStrength);
+      ctx.restore();
+    }
+    const gap = Math.max(0, (layout.gapPx / 1080) * outputW);
+    const bH = Math.max(1, (outputH - gap * 4) / 5);
+    const fifthRect: QuadrantRect = { id: 'tl', x: 0, y: (bH + gap) * 4, w: outputW, h: bH };
+    const fifthQ: QuadrantConfig = { ...state.quadrants.tl, flipX: !state.quadrants.tl.flipX };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(fifthRect.x, fifthRect.y, fifthRect.w, fifthRect.h);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, fifthRect, fifthQ, anchors, filterStr, rgbStrength);
+    ctx.restore();
   } else if (mode === 'polaroid-pip') {
     const tilts = [-4.2, 6.4];
     rects.forEach((rect, idx) => {
@@ -1325,7 +1503,8 @@ export function renderFrame(
     mode !== 'kirakira' &&
     mode !== 'disposable' &&
     mode !== 'y2k-blush' &&
-    mode !== 'fisheye'
+    mode !== 'fisheye' &&
+    mode !== 'beat-zoom'
   ) {
     const target = rects.find((r) => r.id === options.highlightQuadrant);
     if (target) {

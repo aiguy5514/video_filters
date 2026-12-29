@@ -63,8 +63,12 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
 
 const ANCHOR_OPTIONS: Array<{ id: AnchorMode; label: string }> = [
   { id: 'full', label: 'Full' },
-  { id: 'lips', label: 'Lips' },
   { id: 'face', label: 'Face' },
+  { id: 'eyes', label: 'Eyes' },
+  { id: 'nose', label: 'Nose' },
+  { id: 'lips', label: 'Lips' },
+  { id: 'leftEye', label: 'L Eye' },
+  { id: 'rightEye', label: 'R Eye' },
   { id: 'manual', label: 'Manual' },
 ];
 
@@ -296,7 +300,7 @@ export function ControlSidebar({
                     key={opt.id}
                     type="button"
                     onClick={() => onUpdateQuadrant(safeActiveQuadrant, { anchorMode: opt.id })}
-                    className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
+                    className={`rounded-lg py-1.5 text-[10px] font-medium transition ${
                       q.anchorMode === opt.id
                         ? 'bg-amber-400 font-semibold text-zinc-950 shadow-sm'
                         : 'text-zinc-400 hover:text-white'

@@ -115,34 +115,40 @@ export class FaceAnchorTracker {
 
       // Close-up face anchor (BR quadrant): blend of eyes (33, 263), nose tip (1), and mouth (13, 14)
       // shifted slightly down-right toward nose/right-eye triangle for a balanced portrait macro
-      const leftEye = landmarks[33];
-      const rightEye = landmarks[263];
       const noseTip = landmarks[1];
       const forehead = landmarks[10];
       const chin = landmarks[152];
       const leftCheek = avgPoints(landmarks, [117, 50, 123, 205]);
       const rightCheek = avgPoints(landmarks, [346, 280, 352, 425]);
 
+      const leftEyeCenter = avgPoints(landmarks, [33, 133, 159, 145]);
+      const rightEyeCenter = avgPoints(landmarks, [362, 263, 386, 374]);
+      const rawFaceHeight = Math.hypot(chin.x - forehead.x, chin.y - forehead.y);
+      const faceHeight = Math.max(0.18, Math.min(0.95, rawFaceHeight));
+
+      // Center eyes slightly above eye corners so brows & eyelids sit comfortably inside narrow strips
       const eyesMid = {
-        x: (leftEye.x + rightEye.x) / 2,
-        y: (leftEye.y + rightEye.y) / 2,
+        x: (leftEyeCenter.x + rightEyeCenter.x) / 2,
+        y: (leftEyeCenter.y + rightEyeCenter.y) / 2 - faceHeight * 0.045,
       };
+      // Center nose on bridge-to-tip midpoint (avoids bleeding onto upper lip)
+      const noseCenter = avgPoints(landmarks, [6, 197, 195, 5, 4]);
+
       const faceCenter = {
         x: eyesMid.x * 0.25 + noseTip.x * 0.55 + lips.x * 0.2,
         y: eyesMid.y * 0.30 + noseTip.y * 0.42 + lips.y * 0.28,
       };
 
-      const rawFaceHeight = Math.hypot(chin.x - forehead.x, chin.y - forehead.y);
-      const faceHeight = Math.max(0.18, Math.min(0.95, rawFaceHeight));
-
       return {
         detected: true,
         lips: { x: clamp01(lips.x), y: clamp01(lips.y) },
         face: { x: clamp01(faceCenter.x), y: clamp01(faceCenter.y) },
+        eyes: { x: clamp01(eyesMid.x), y: clamp01(eyesMid.y) },
+        nose: { x: clamp01(noseCenter.x), y: clamp01(noseCenter.y) },
         leftCheek: { x: clamp01(leftCheek.x), y: clamp01(leftCheek.y) },
         rightCheek: { x: clamp01(rightCheek.x), y: clamp01(rightCheek.y) },
-        leftEye: { x: clamp01(leftEye.x), y: clamp01(leftEye.y) },
-        rightEye: { x: clamp01(rightEye.x), y: clamp01(rightEye.y) },
+        leftEye: { x: clamp01(leftEyeCenter.x), y: clamp01(leftEyeCenter.y) },
+        rightEye: { x: clamp01(rightEyeCenter.x), y: clamp01(rightEyeCenter.y) },
         faceHeight,
         sampledAt: sampledAtSec,
       };
@@ -238,6 +244,8 @@ export function smoothAnchors(
       x: prev.face.x + (next.face.x - prev.face.x) * a,
       y: prev.face.y + (next.face.y - prev.face.y) * a,
     },
+    eyes: lerpPt(prev.eyes, next.eyes),
+    nose: lerpPt(prev.nose, next.nose),
     leftCheek: lerpPt(prev.leftCheek, next.leftCheek),
     rightCheek: lerpPt(prev.rightCheek, next.rightCheek),
     leftEye: lerpPt(prev.leftEye, next.leftEye),

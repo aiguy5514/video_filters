@@ -86,6 +86,7 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'diagonal':
     case 'polaroid-pip':
     case 'pip-corner':
+    case 'eyes-banner':
       return ['tl', 'tr'];
     case 'split-h':
       return ['tl', 'bl'];
@@ -95,15 +96,21 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'disposable':
     case 'y2k-blush':
     case 'fisheye':
+    case 'beat-zoom':
       return ['tl'];
     case 'triple-hero':
     case 'strip-3':
     case 'film-strip':
     case 'strip-3-offset':
     case 'tri-arch':
+    case 'enl-stack':
       return ['tl', 'bl', 'br'];
+    case 'eye-lip-trio':
+      return ['tl', 'tr', 'bl'];
     case 'booth-4':
     case 'kaleido-4':
+    case 'mosaic-5':
+    case 'echo-bars':
     case '2x2':
     default:
       return ['tl', 'tr', 'bl', 'br'];
@@ -247,6 +254,150 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
       quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
       linkLipTwins: true,
       filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'enl-stack',
+    name: 'Eyes Nose Lips',
+    shortTag: 'ENL',
+    description: '3 stacked macro strips locked on eyes, nose & lips',
+    accentGradient: 'from-rose-400 via-amber-400 to-orange-700',
+    swatchColor: '#fb923c',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'enl-stack',
+        layoutMode: 'enl-stack',
+        gapPx: 4,
+        dividerColor: '#000000',
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'eyes', zoom: 1.9, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'nose', zoom: 2.3, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 2.35, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 106, saturation: 106 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'eyes-banner',
+    name: 'Eyes Bar',
+    shortTag: 'Cut',
+    description: 'Dark moody portrait sliced by a glowing macro eyes bar',
+    accentGradient: 'from-sky-400 via-zinc-700 to-zinc-950',
+    swatchColor: '#38bdf8',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'eyes-banner',
+        layoutMode: 'eyes-banner',
+        gapPx: 5,
+        dividerColor: '#ffffff',
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'eyes', zoom: 1.95, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 110 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'eye-lip-trio',
+    name: 'Dual Eye + Lip',
+    shortTag: 'Anatomy',
+    description: 'Left eye + right eye close-ups over full-width macro lips',
+    accentGradient: 'from-fuchsia-400 via-pink-500 to-zinc-900',
+    swatchColor: '#f472b6',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'eye-lip-trio',
+        layoutMode: 'eye-lip-trio',
+        splitX: 0.5,
+        splitY: 0.48,
+        gapPx: 4,
+        dividerColor: '#000000',
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'leftEye', zoom: 2.35, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'rightEye', zoom: 2.35, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'lips', zoom: 2.1, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 108, saturation: 108 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'beat-zoom-edit',
+    name: 'Beat Zoom',
+    shortTag: 'AutoCut',
+    description: 'Auto punch-cuts between eyes, lips, nose & full with flash',
+    accentGradient: 'from-amber-400 via-red-500 to-zinc-950',
+    swatchColor: '#f97316',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'beat-zoom-edit',
+        layoutMode: 'beat-zoom',
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 110, saturation: 110 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'face-mosaic',
+    name: 'Face Mosaic',
+    shortTag: 'Editorial',
+    description: 'Full tall portrait left + stacked eyes/nose/lips column right',
+    accentGradient: 'from-teal-300 via-emerald-600 to-zinc-950',
+    swatchColor: '#2dd4bf',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'face-mosaic',
+        layoutMode: 'mosaic-5',
+        splitX: 0.56,
+        gapPx: 4,
+        dividerColor: '#000000',
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.05, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'eyes', zoom: 1.65, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'nose', zoom: 2.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 1.9, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 106 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'echo-bars',
+    name: 'Echo Slices',
+    shortTag: '5-Slice',
+    description: '5 stepped bands alternating eyes & rotated lip twins',
+    accentGradient: 'from-violet-400 via-indigo-500 to-zinc-950',
+    swatchColor: '#a78bfa',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'echo-bars',
+        layoutMode: 'echo-bars',
+        gapPx: 3,
+        dividerColor: '#09090d',
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'eyes', zoom: 1.55, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'lips', zoom: 2.1, offsetX: 0, offsetY: 0, rotationDeg: -90 },
+        bl: { anchorMode: 'face', zoom: 1.5, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 2.1, offsetX: 0, offsetY: 0, rotationDeg: 90 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 108 },
       overlay: { ...NO_OVERLAY },
     },
   },
@@ -789,6 +940,12 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
 
 export const LAYOUT_MODE_OPTIONS: Array<{ id: LayoutMode; label: string }> = [
   { id: '2x2', label: '2×2' },
+  { id: 'enl-stack', label: 'E-N-L' },
+  { id: 'eyes-banner', label: 'Eye Bar' },
+  { id: 'eye-lip-trio', label: '2E+Lip' },
+  { id: 'beat-zoom', label: 'BeatCut' },
+  { id: 'mosaic-5', label: 'Mosaic' },
+  { id: 'echo-bars', label: '5-Echo' },
   { id: 'vhs-cam', label: 'VHS' },
   { id: 'kirakira', label: 'Sparkle' },
   { id: 'disposable', label: 'Flash' },
