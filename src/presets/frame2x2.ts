@@ -8,6 +8,7 @@ import type {
   QuadrantConfig,
   QuadrantId,
   VariationSettings,
+  VisualEffect,
 } from '../types/editor';
 
 export const DEFAULT_FALLBACK_ANCHORS: FaceAnchors = {
@@ -73,20 +74,30 @@ export const FILTER_PRESETS: Record<
 };
 
 export const QUADRANT_LABELS: Record<QuadrantId, string> = {
-  tl: 'Top Left',
-  tr: 'Top Right',
-  bl: 'Bottom Left',
-  br: 'Bottom Right',
+  tl: 'Primary / Top Left',
+  tr: 'Right / Top Right',
+  bl: 'Lower / Bottom Left',
+  br: 'Detail / Bottom Right',
 };
 
 export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
   switch (mode) {
     case 'split-v':
+    case 'diagonal':
+    case 'polaroid-pip':
+    case 'pip-corner':
       return ['tl', 'tr'];
     case 'split-h':
       return ['tl', 'bl'];
+    case 'center-heart':
+      return ['tl'];
     case 'triple-hero':
+    case 'strip-3':
+    case 'film-strip':
+    case 'strip-3-offset':
+    case 'tri-arch':
       return ['tl', 'bl', 'br'];
+    case 'kaleido-4':
     case '2x2':
     default:
       return ['tl', 'tr', 'bl', 'br'];
@@ -198,6 +209,11 @@ function makeLayout(overrides: Partial<LayoutConfig>): LayoutConfig {
     splitY: 0.5,
     gapPx: 0,
     dividerColor: '#ffffff',
+    visualEffect: 'none',
+    effectStrength: 55,
+    cornerRadius: 0,
+    backdropBlur: false,
+    showViewfinder: false,
     ...overrides,
   };
 }
@@ -209,13 +225,16 @@ const NO_OVERLAY = {
   caption: '',
 };
 
+/**
+ * 14 structurally & visually distinct creative lens variations.
+ */
 export const VARIATION_PRESETS: VariationDefinition[] = [
   {
     id: 'frame-reference',
     name: 'FRAME 2×2',
-    shortTag: '2×2',
+    shortTag: 'Ref',
     description: 'Exact 50/50 split from reference screenshot',
-    accentGradient: 'from-zinc-700 via-zinc-800 to-zinc-900',
+    accentGradient: 'from-zinc-600 via-zinc-800 to-zinc-950',
     swatchColor: '#fbbf24',
     defaults: {
       layout: makeLayout({ presetId: 'frame-reference', layoutMode: '2x2' }),
@@ -226,35 +245,283 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
     },
   },
   {
-    id: 'golden-lens',
-    name: 'Golden Lens',
-    shortTag: 'Warm',
-    description: 'Reference 2×2 with golden skin tone & soft glow',
-    accentGradient: 'from-amber-500/80 via-orange-500/60 to-amber-900/80',
-    swatchColor: '#f59e0b',
+    id: 'film-35mm',
+    name: 'Film 35mm',
+    shortTag: 'Analog',
+    description: 'Sprocket-hole Kodak strip with 3 stacked gates & grain',
+    accentGradient: 'from-amber-600 via-orange-700 to-stone-900',
+    swatchColor: '#d97706',
     defaults: {
-      layout: makeLayout({ presetId: 'golden-lens', layoutMode: '2x2' }),
-      quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
-      linkLipTwins: true,
-      filter: { ...FILTER_PRESETS['warm-lens'].values },
+      layout: makeLayout({
+        presetId: 'film-35mm',
+        layoutMode: 'film-strip',
+        gapPx: 14,
+        dividerColor: '#0c0a09',
+        visualEffect: 'film-grain',
+        effectStrength: 62,
+        cornerRadius: 16,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.55, offsetX: 0, offsetY: -0.06, rotationDeg: 0 },
+        bl: { anchorMode: 'full', zoom: 1.05, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 2.0, offsetX: 0, offsetY: 0.01, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'warm-lens',
+        warmth: 34,
+        brightness: 102,
+        contrast: 108,
+        saturation: 96,
+        glow: 14,
+      },
       overlay: { ...NO_OVERLAY },
     },
   },
   {
-    id: 'split-duo',
-    name: 'Side Split',
-    shortTag: 'Duo',
-    description: 'Full portrait left + macro face close-up right',
-    accentGradient: 'from-sky-500/60 via-indigo-500/50 to-zinc-900',
-    swatchColor: '#38bdf8',
+    id: 'polaroid-duo',
+    name: 'Polaroid Duo',
+    shortTag: 'Instant',
+    description: 'Tilted white instant-photo frames over blurred video',
+    accentGradient: 'from-stone-200 via-amber-200 to-stone-700',
+    swatchColor: '#fde68a',
     defaults: {
-      layout: makeLayout({ presetId: 'split-duo', layoutMode: 'split-v', splitX: 0.5 }),
+      layout: makeLayout({
+        presetId: 'polaroid-duo',
+        layoutMode: 'polaroid-pip',
+        backdropBlur: true,
+        visualEffect: 'vignette',
+        effectStrength: 45,
+        cornerRadius: 10,
+      }),
       quadrants: makeQuadrants({
-        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
-        tr: { anchorMode: 'face', zoom: 1.65, offsetX: 0, offsetY: 0.01, rotationDeg: 0, flipX: true },
+        tl: { anchorMode: 'full', zoom: 1.02, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'lips', zoom: 1.9, offsetX: 0, offsetY: 0.01, rotationDeg: 0 },
       }),
       linkLipTwins: false,
-      filter: { ...FILTER_PRESETS.original.values },
+      filter: {
+        preset: 'warm-lens',
+        warmth: 22,
+        brightness: 105,
+        contrast: 96,
+        saturation: 106,
+        glow: 18,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'diagonal-slash',
+    name: 'Diagonal Cut',
+    shortTag: 'Slash',
+    description: 'Sharp angled editorial split: portrait vs macro face',
+    accentGradient: 'from-cyan-500 via-blue-600 to-zinc-900',
+    swatchColor: '#22d3ee',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'diagonal-slash',
+        layoutMode: 'diagonal',
+        splitY: 0.5,
+        gapPx: 6,
+        dividerColor: '#ffffff',
+        visualEffect: 'vignette',
+        effectStrength: 35,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.05, offsetX: 0, offsetY: -0.04, rotationDeg: 0 },
+        tr: { anchorMode: 'face', zoom: 1.85, offsetX: 0, offsetY: 0.04, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 108, saturation: 106 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'kaleido-mirror',
+    name: 'Kaleidoscope',
+    shortTag: 'Mirror',
+    description: '4-way seamless butterfly reflection locked on face',
+    accentGradient: 'from-violet-500 via-fuchsia-500 to-indigo-950',
+    swatchColor: '#c084fc',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'kaleido-mirror',
+        layoutMode: 'kaleido-4',
+        splitX: 0.5,
+        splitY: 0.5,
+        gapPx: 0,
+        visualEffect: 'vignette',
+        effectStrength: 42,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.45, offsetX: 0.05, offsetY: 0.02, rotationDeg: 0, flipX: false, flipY: false },
+        tr: { anchorMode: 'face', zoom: 1.45, offsetX: 0.05, offsetY: 0.02, rotationDeg: 0, flipX: true, flipY: false },
+        bl: { anchorMode: 'face', zoom: 1.45, offsetX: 0.05, offsetY: 0.02, rotationDeg: 0, flipX: false, flipY: true },
+        br: { anchorMode: 'face', zoom: 1.45, offsetX: 0.05, offsetY: 0.02, rotationDeg: 0, flipX: true, flipY: true },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'dreamy',
+        warmth: 10,
+        brightness: 104,
+        contrast: 108,
+        saturation: 118,
+        glow: 32,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'heart-cutout',
+    name: 'Heart Focus',
+    shortTag: 'Heart',
+    description: 'Live heart-shaped cutout over blurred ambient video',
+    accentGradient: 'from-rose-400 via-pink-500 to-rose-950',
+    swatchColor: '#fb7185',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'heart-cutout',
+        layoutMode: 'center-heart',
+        backdropBlur: true,
+        gapPx: 6,
+        dividerColor: '#fff1f2',
+        visualEffect: 'vignette',
+        effectStrength: 48,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.05, offsetX: 0, offsetY: -0.06, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'dreamy',
+        warmth: 20,
+        brightness: 106,
+        contrast: 96,
+        saturation: 112,
+        glow: 36,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'tri-arch',
+    name: 'Tri-Arch',
+    shortTag: 'Portal',
+    description: 'Tall arch window flanked by floating eye & lip bubbles',
+    accentGradient: 'from-emerald-300 via-teal-500 to-slate-900',
+    swatchColor: '#5eead4',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'tri-arch',
+        layoutMode: 'tri-arch',
+        backdropBlur: true,
+        gapPx: 6,
+        dividerColor: '#f8fafc',
+        visualEffect: 'vignette',
+        effectStrength: 40,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.15, offsetX: 0, offsetY: 0.0, rotationDeg: 0 },
+        bl: { anchorMode: 'face', zoom: 2.35, offsetX: 0, offsetY: -0.05, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 2.1, offsetX: 0, offsetY: 0.01, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS['warm-lens'].values, warmth: 18, glow: 20 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'editorial-pip',
+    name: 'Editorial PIP',
+    shortTag: 'Magazine',
+    description: 'Full portrait + viewfinder frame + floating macro card',
+    accentGradient: 'from-amber-300 via-rose-400 to-zinc-900',
+    swatchColor: '#fcd34d',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'editorial-pip',
+        layoutMode: 'pip-corner',
+        cornerRadius: 28,
+        gapPx: 5,
+        dividerColor: '#ffffff',
+        showViewfinder: true,
+        visualEffect: 'vignette',
+        effectStrength: 38,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'lips', zoom: 1.95, offsetX: 0, offsetY: 0.01, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 105, saturation: 104 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'cinema-strip',
+    name: 'Cinema 3',
+    shortTag: 'Strip',
+    description: 'Three stacked widescreen bands: eyes, face & lips',
+    accentGradient: 'from-sky-400 via-blue-700 to-zinc-950',
+    swatchColor: '#60a5fa',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'cinema-strip',
+        layoutMode: 'strip-3',
+        gapPx: 8,
+        dividerColor: '#000000',
+        visualEffect: 'film-grain',
+        effectStrength: 28,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.75, offsetX: 0, offsetY: -0.08, rotationDeg: 0 },
+        bl: { anchorMode: 'full', zoom: 1.15, offsetX: 0, offsetY: -0.02, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 2.05, offsetX: 0, offsetY: 0.01, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'original',
+        warmth: -8,
+        brightness: 100,
+        contrast: 112,
+        saturation: 92,
+        glow: 8,
+      },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'glitch-slices',
+    name: 'Glitch Slices',
+    shortTag: 'RGB',
+    description: 'Staggered slice panels with chromatic RGB fringe',
+    accentGradient: 'from-cyan-400 via-fuchsia-500 to-zinc-950',
+    swatchColor: '#f472b6',
+    defaults: {
+      layout: makeLayout({
+        presetId: 'glitch-slices',
+        layoutMode: 'strip-3-offset',
+        gapPx: 10,
+        dividerColor: '#09090d',
+        visualEffect: 'rgb-split',
+        effectStrength: 70,
+        showViewfinder: true,
+        cornerRadius: 12,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'face', zoom: 1.5, offsetX: -0.04, offsetY: -0.07, rotationDeg: 0 },
+        bl: { anchorMode: 'face', zoom: 1.35, offsetX: 0.03, offsetY: 0, rotationDeg: 0 },
+        br: { anchorMode: 'lips', zoom: 2.1, offsetX: -0.03, offsetY: 0.01, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: {
+        preset: 'original',
+        warmth: -12,
+        brightness: 103,
+        contrast: 118,
+        saturation: 122,
+        glow: 12,
+      },
       overlay: { ...NO_OVERLAY },
     },
   },
@@ -263,8 +530,8 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
     name: 'Hero + Twins',
     shortTag: 'Hero',
     description: 'Full top frame over mirrored lip close-ups',
-    accentGradient: 'from-rose-500/70 via-pink-500/50 to-zinc-900',
-    swatchColor: '#fb7185',
+    accentGradient: 'from-rose-500/80 via-pink-500/60 to-zinc-900',
+    swatchColor: '#f43f5e',
     defaults: {
       layout: makeLayout({ presetId: 'hero-twins', layoutMode: 'triple-hero', splitY: 0.56 }),
       quadrants: makeQuadrants({
@@ -278,39 +545,19 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
     },
   },
   {
-    id: 'quad-macro',
-    name: 'Macro Quad',
-    shortTag: 'Macro',
-    description: 'Four tight close-ups: eyes, face & lip twins',
-    accentGradient: 'from-fuchsia-500/60 via-purple-600/50 to-zinc-900',
-    swatchColor: '#e879f9',
+    id: 'split-duo',
+    name: 'Side Split',
+    shortTag: 'Duo',
+    description: 'Full portrait left + mirrored close-up face right',
+    accentGradient: 'from-sky-500/70 via-indigo-500/60 to-zinc-900',
+    swatchColor: '#38bdf8',
     defaults: {
-      layout: makeLayout({ presetId: 'quad-macro', layoutMode: '2x2' }),
+      layout: makeLayout({ presetId: 'split-duo', layoutMode: 'split-v', splitX: 0.5 }),
       quadrants: makeQuadrants({
-        tl: { anchorMode: 'face', zoom: 1.85, offsetX: 0, offsetY: 0.01, rotationDeg: 0, flipX: false },
-        tr: { anchorMode: 'lips', zoom: 2.15, offsetX: 0, offsetY: 0.025, rotationDeg: -90 },
-        bl: { anchorMode: 'lips', zoom: 2.15, offsetX: 0, offsetY: 0.025, rotationDeg: 90 },
-        br: { anchorMode: 'face', zoom: 2.1, offsetX: 0, offsetY: 0.02, rotationDeg: 0, flipX: true },
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'face', zoom: 1.65, offsetX: 0, offsetY: 0.01, rotationDeg: 0, flipX: true },
       }),
-      linkLipTwins: true,
-      filter: { ...FILTER_PRESETS.original.values, contrast: 105, saturation: 108 },
-      overlay: { ...NO_OVERLAY },
-    },
-  },
-  {
-    id: 'outward-lips',
-    name: 'Outward Lips',
-    shortTag: 'Flip',
-    description: 'Swaps TR/BL rotation angles (+90° / -90°)',
-    accentGradient: 'from-emerald-500/60 via-teal-600/50 to-zinc-900',
-    swatchColor: '#34d399',
-    defaults: {
-      layout: makeLayout({ presetId: 'outward-lips', layoutMode: '2x2' }),
-      quadrants: makeQuadrants({
-        tr: { rotationDeg: 90 },
-        bl: { rotationDeg: -90 },
-      }),
-      linkLipTwins: true,
+      linkLipTwins: false,
       filter: { ...FILTER_PRESETS.original.values },
       overlay: { ...NO_OVERLAY },
     },
@@ -318,9 +565,9 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
   {
     id: 'dreamy-grid',
     name: 'Dreamy Grid',
-    shortTag: 'Glow',
-    description: 'Crisp white hairline divider with airy bloom',
-    accentGradient: 'from-rose-300/70 via-amber-200/50 to-zinc-800',
+    shortTag: 'Bloom',
+    description: 'Soft halo glow 2×2 with crisp white hairline divider',
+    accentGradient: 'from-rose-200 via-amber-200 to-zinc-700',
     swatchColor: '#fda4af',
     defaults: {
       layout: makeLayout({
@@ -328,6 +575,8 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
         layoutMode: '2x2',
         gapPx: 5,
         dividerColor: '#ffffff',
+        visualEffect: 'vignette',
+        effectStrength: 24,
       }),
       quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
       linkLipTwins: true,
@@ -339,15 +588,17 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
     id: 'noir-frame',
     name: 'Noir 2×2',
     shortTag: 'B&W',
-    description: 'High-contrast monochrome film split',
-    accentGradient: 'from-zinc-300/60 via-zinc-600/60 to-black',
-    swatchColor: '#d4d4d8',
+    description: 'High-contrast monochrome film split with grain & vignette',
+    accentGradient: 'from-zinc-200 via-zinc-500 to-black',
+    swatchColor: '#e4e4e7',
     defaults: {
       layout: makeLayout({
         presetId: 'noir-frame',
         layoutMode: '2x2',
-        gapPx: 3,
+        gapPx: 4,
         dividerColor: '#000000',
+        visualEffect: 'film-grain',
+        effectStrength: 55,
       }),
       quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
       linkLipTwins: true,
@@ -359,9 +610,25 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
 
 export const LAYOUT_MODE_OPTIONS: Array<{ id: LayoutMode; label: string }> = [
   { id: '2x2', label: '2×2' },
+  { id: 'film-strip', label: '35mm' },
+  { id: 'polaroid-pip', label: 'Polaroid' },
+  { id: 'diagonal', label: 'Slash' },
+  { id: 'kaleido-4', label: 'Kaleido' },
+  { id: 'center-heart', label: 'Heart' },
+  { id: 'tri-arch', label: 'Arch' },
+  { id: 'pip-corner', label: 'PIP' },
+  { id: 'strip-3', label: 'Strip 3' },
+  { id: 'strip-3-offset', label: 'Glitch' },
+  { id: 'triple-hero', label: 'Hero+2' },
   { id: 'split-v', label: 'Split V' },
   { id: 'split-h', label: 'Split H' },
-  { id: 'triple-hero', label: 'Hero+2' },
+];
+
+export const VISUAL_EFFECT_OPTIONS: Array<{ id: VisualEffect; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'vignette', label: 'Vignette' },
+  { id: 'film-grain', label: 'Grain' },
+  { id: 'rgb-split', label: 'RGB' },
 ];
 
 export const EMOJI_PRESET_CHIPS = ['🤍✨🌻', '✨❤️✨', '🥀🤍', '🦋✨', '💫🖤'];

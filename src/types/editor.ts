@@ -1,6 +1,21 @@
 export type QuadrantId = 'tl' | 'tr' | 'bl' | 'br';
 
-export type LayoutMode = '2x2' | 'split-v' | 'split-h' | 'triple-hero';
+export type LayoutMode =
+  | '2x2'
+  | 'split-v'
+  | 'split-h'
+  | 'triple-hero'
+  | 'strip-3'
+  | 'film-strip'
+  | 'polaroid-pip'
+  | 'diagonal'
+  | 'kaleido-4'
+  | 'center-heart'
+  | 'tri-arch'
+  | 'pip-corner'
+  | 'strip-3-offset';
+
+export type VisualEffect = 'none' | 'vignette' | 'film-grain' | 'rgb-split';
 
 export type AnchorMode = 'full' | 'lips' | 'face' | 'manual';
 
@@ -32,6 +47,11 @@ export interface LayoutConfig {
   splitY: number; // 0.25..0.75
   gapPx: number; // 0..24 (at 1080 reference width)
   dividerColor: string;
+  visualEffect: VisualEffect;
+  effectStrength: number; // 0..100
+  cornerRadius: number; // 0..64 (at 1080 reference width)
+  backdropBlur: boolean;
+  showViewfinder: boolean;
 }
 
 export interface FilterConfig {

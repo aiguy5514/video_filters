@@ -88,6 +88,80 @@ export function getQuadrantRects(
           h: Math.max(1, height - splitY - halfGap),
         },
       ];
+    case 'strip-3': {
+      const bandH = (height - gap * 2) / 3;
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: Math.max(1, bandH) },
+        { id: 'bl', x: 0, y: bandH + gap, w: width, h: Math.max(1, bandH) },
+        { id: 'br', x: 0, y: (bandH + gap) * 2, w: width, h: Math.max(1, bandH) },
+      ];
+    }
+    case 'film-strip': {
+      const rail = Math.round(width * 0.095);
+      const padV = Math.round(height * 0.032);
+      const innerW = Math.max(1, width - rail * 2);
+      const innerGap = Math.max(gap, width * 0.02);
+      const gateH = Math.max(1, (height - padV * 2 - innerGap * 2) / 3);
+      return [
+        { id: 'tl', x: rail, y: padV, w: innerW, h: gateH },
+        { id: 'bl', x: rail, y: padV + gateH + innerGap, w: innerW, h: gateH },
+        { id: 'br', x: rail, y: padV + (gateH + innerGap) * 2, w: innerW, h: gateH },
+      ];
+    }
+    case 'strip-3-offset': {
+      const padX = Math.round(width * 0.055);
+      const shift = Math.round(width * 0.045);
+      const padV = Math.round(height * 0.045);
+      const innerGap = Math.max(gap, height * 0.018);
+      const bandH = Math.max(1, (height - padV * 2 - innerGap * 2) / 3);
+      const bandW = Math.max(1, width - padX * 2 - shift);
+      return [
+        { id: 'tl', x: padX, y: padV, w: bandW, h: bandH },
+        { id: 'bl', x: padX + shift, y: padV + bandH + innerGap, w: bandW, h: bandH },
+        { id: 'br', x: padX, y: padV + (bandH + innerGap) * 2, w: bandW, h: bandH },
+      ];
+    }
+    case 'polaroid-pip': {
+      const mainW = width * 0.72;
+      const mainH = mainW * 1.18;
+      const pipW = width * 0.44;
+      const pipH = pipW * 1.08;
+      return [
+        { id: 'tl', x: width * 0.08, y: height * 0.11, w: mainW, h: mainH },
+        { id: 'tr', x: width * 0.48, y: height * 0.56, w: pipW, h: pipH },
+      ];
+    }
+    case 'pip-corner': {
+      const pipW = width * 0.38;
+      const pipH = height * 0.29;
+      const margin = width * 0.06;
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: height },
+        { id: 'tr', x: width - pipW - margin, y: height - pipH - margin * 1.35, w: pipW, h: pipH },
+      ];
+    }
+    case 'tri-arch': {
+      const archW = width * 0.68;
+      const archH = height * 0.58;
+      const bubbleD = width * 0.38;
+      return [
+        { id: 'tl', x: (width - archW) / 2, y: height * 0.075, w: archW, h: archH },
+        { id: 'bl', x: width * 0.08, y: height * 0.64, w: bubbleD, h: bubbleD },
+        { id: 'br', x: width - width * 0.08 - bubbleD, y: height * 0.64, w: bubbleD, h: bubbleD },
+      ];
+    }
+    case 'center-heart': {
+      const size = Math.min(width, height) * 0.86;
+      return [
+        { id: 'tl', x: (width - size) / 2, y: (height - size) / 2, w: size, h: size },
+      ];
+    }
+    case 'diagonal':
+      return [
+        { id: 'tl', x: 0, y: 0, w: width, h: height },
+        { id: 'tr', x: 0, y: 0, w: width, h: height },
+      ];
+    case 'kaleido-4':
     case '2x2':
     default:
       return [
@@ -126,14 +200,50 @@ export function getQuadrantAtPoint(
 ): QuadrantId {
   const sx = width * layout.splitX;
   const sy = height * layout.splitY;
+
   switch (layout.layoutMode) {
     case 'split-v':
       return x < sx ? 'tl' : 'tr';
     case 'split-h':
       return y < sy ? 'tl' : 'bl';
+    case 'center-heart':
+      return 'tl';
+    case 'diagonal': {
+      // Diagonal line from (0, sy + height*0.24) to (width, sy - height*0.24)
+      const yLine = sy + height * 0.24 - (x / width) * height * 0.48;
+      return y < yLine ? 'tl' : 'tr';
+    }
+    case 'polaroid-pip':
+    case 'pip-corner': {
+      const rects = getQuadrantRects(width, height, layout);
+      const pip = rects.find((r) => r.id === 'tr');
+      if (pip && x >= pip.x && x <= pip.x + pip.w && y >= pip.y && y <= pip.y + pip.h) {
+        return 'tr';
+      }
+      return 'tl';
+    }
+    case 'tri-arch': {
+      const rects = getQuadrantRects(width, height, layout);
+      for (const id of ['bl', 'br'] as QuadrantId[]) {
+        const r = rects.find((item) => item.id === id);
+        if (r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          return id;
+        }
+      }
+      return 'tl';
+    }
+    case 'strip-3':
+    case 'film-strip':
+    case 'strip-3-offset': {
+      const frac = y / height;
+      if (frac < 1 / 3) return 'tl';
+      if (frac < 2 / 3) return 'bl';
+      return 'br';
+    }
     case 'triple-hero':
       if (y < sy) return 'tl';
       return x < sx ? 'bl' : 'br';
+    case 'kaleido-4':
     case '2x2':
     default:
       if (y < sy) return x < sx ? 'tl' : 'tr';
@@ -157,10 +267,6 @@ export function resolveAnchorPoint(
   }
 }
 
-/**
- * Computes the adaptive zoom multiplier for detected face sizes so far-away subjects
- * still produce a tight lip/face close-up matching the reference proportions.
- */
 export function computeEffectiveZoom(q: QuadrantConfig, anchors: FaceAnchors): number {
   if (!anchors.detected || q.anchorMode === 'full' || q.anchorMode === 'manual') {
     return Math.max(1.0, q.zoom);
@@ -181,7 +287,6 @@ export function computeQuadrantScale(
   const cos = Math.abs(Math.cos(rad));
   const sin = Math.abs(Math.sin(rad));
 
-  // Minimum unrotated bounding box that covers the rotated destination quadrant
   const reqW = rect.w * cos + rect.h * sin;
   const reqH = rect.w * sin + rect.h * cos;
   const baseScale = Math.max(reqW / sw, reqH / sh);
@@ -194,10 +299,6 @@ export function computeQuadrantScale(
   };
 }
 
-/**
- * Converts a screen-space drag delta (in canvas pixels) into normalized source offset deltas,
- * compensating for the quadrant's rotation angle and flip flags so dragging always follows the pointer.
- */
 export function screenDeltaToOffsetDelta(
   dxScreen: number,
   dyScreen: number,
@@ -251,12 +352,166 @@ function buildFilterString(filter: FilterConfig): string {
   return parts.length > 0 ? parts.join(' ') : 'none';
 }
 
-function clampCropCenter(
-  target: number,
-  halfVisibleNormalized: number,
-): number {
+function clampCropCenter(target: number, halfVisibleNormalized: number): number {
   if (halfVisibleNormalized >= 0.5) return 0.5;
   return Math.max(halfVisibleNormalized, Math.min(1 - halfVisibleNormalized, target));
+}
+
+// Reusable tiny noise tile for zero-lag analog film grain
+let cachedGrainCanvas: HTMLCanvasElement | null = null;
+function getGrainCanvas(): HTMLCanvasElement {
+  if (cachedGrainCanvas) return cachedGrainCanvas;
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 160;
+  const gctx = c.getContext('2d');
+  if (gctx) {
+    const img = gctx.createImageData(160, 160);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() * 255) | 0;
+      d[i] = n;
+      d[i + 1] = n;
+      d[i + 2] = n;
+      d[i + 3] = 255;
+    }
+    gctx.putImageData(img, 0, 0);
+  }
+  cachedGrainCanvas = c;
+  return c;
+}
+
+function drawBlurredBackdrop(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
+  sw: number,
+  sh: number,
+  outputW: number,
+  outputH: number,
+  filterStr: string,
+): void {
+  const overScale = 1.18;
+  const cover = Math.max(outputW / sw, outputH / sh) * overScale;
+  const dw = sw * cover;
+  const dh = sh * cover;
+  const blurPx = Math.max(12, Math.round(outputW * 0.028));
+
+  ctx.save();
+  ctx.filter = `${filterStr !== 'none' ? filterStr + ' ' : ''}blur(${blurPx}px) brightness(0.68) saturate(1.1)`;
+  ctx.drawImage(source, (outputW - dw) / 2, (outputH - dh) / 2, dw, dh);
+  ctx.filter = 'none';
+  ctx.restore();
+}
+
+function drawSourceInClip(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
+  sw: number,
+  sh: number,
+  rect: QuadrantRect,
+  q: QuadrantConfig,
+  anchors: FaceAnchors,
+  filterStr: string,
+  rgbSplitStrength: number,
+): void {
+  const anchor = resolveAnchorPoint(q, anchors);
+  const { scale, reqW, reqH } = computeQuadrantScale(rect, sw, sh, q, anchors);
+  const drawW = sw * scale;
+  const drawH = sh * scale;
+  const halfVisX = reqW / (2 * drawW);
+  const halfVisY = reqH / (2 * drawH);
+  const srcCx = clampCropCenter(anchor.x + q.offsetX, halfVisX);
+  const srcCy = clampCropCenter(anchor.y + q.offsetY, halfVisY);
+
+  ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
+  if (q.rotationDeg !== 0) {
+    ctx.rotate((q.rotationDeg * Math.PI) / 180);
+  }
+  ctx.scale(q.flipX ? -1 : 1, q.flipY ? -1 : 1);
+
+  ctx.filter = filterStr;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, -srcCx * drawW, -srcCy * drawH, drawW, drawH);
+
+  // Subtle chromatic RGB fringe when rgb-split effect is active
+  if (rgbSplitStrength > 0) {
+    const shift = Math.max(2, rect.w * 0.014 * (rgbSplitStrength / 100));
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.22 * (rgbSplitStrength / 100);
+    ctx.drawImage(source, -srcCx * drawW - shift, -srcCy * drawH, drawW, drawH);
+    ctx.drawImage(source, -srcCx * drawW + shift, -srcCy * drawH + shift * 0.25, drawW, drawH);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.filter = 'none';
+}
+
+function traceHeartPath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+): void {
+  const s = size * 0.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + s * 0.82);
+  ctx.bezierCurveTo(cx - s * 1.18, cy + s * 0.12, cx - s * 1.12, cy - s * 0.88, cx, cy - s * 0.26);
+  ctx.bezierCurveTo(cx + s * 1.12, cy - s * 0.88, cx + s * 1.18, cy + s * 0.12, cx, cy + s * 0.82);
+  ctx.closePath();
+}
+
+function traceArchPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const r = w / 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + r);
+  ctx.arc(x + r, y + r, r, Math.PI, 0, false);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+}
+
+function drawViewfinderBrackets(
+  ctx: CanvasRenderingContext2D,
+  outputW: number,
+  outputH: number,
+  color = 'rgba(255, 255, 255, 0.85)',
+): void {
+  const m = outputW * 0.055;
+  const len = outputW * 0.065;
+  const lw = Math.max(2, outputW * 0.004);
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineCap = 'square';
+
+  // TL
+  ctx.beginPath();
+  ctx.moveTo(m, m + len);
+  ctx.lineTo(m, m);
+  ctx.lineTo(m + len, m);
+  // TR
+  ctx.moveTo(outputW - m - len, m);
+  ctx.lineTo(outputW - m, m);
+  ctx.lineTo(outputW - m, m + len);
+  // BL
+  ctx.moveTo(m, outputH - m - len);
+  ctx.lineTo(m, outputH - m);
+  ctx.lineTo(m + len, outputH - m);
+  // BR
+  ctx.moveTo(outputW - m - len, outputH - m);
+  ctx.lineTo(outputW - m, outputH - m);
+  ctx.lineTo(outputW - m, outputH - m - len);
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function renderFrame(
@@ -275,59 +530,284 @@ export function renderFrame(
 ): void {
   if (sw <= 0 || sh <= 0 || outputW <= 0 || outputH <= 0) return;
 
-  // Fill background (shows through divider gaps when gapPx > 0)
-  ctx.save();
-  ctx.fillStyle = state.layout.gapPx > 0 ? state.layout.dividerColor : '#000000';
-  ctx.fillRect(0, 0, outputW, outputH);
-
-  const rects = getQuadrantRects(outputW, outputH, state.layout);
+  const { layout } = state;
+  const mode = layout.layoutMode;
   const filterStr = buildFilterString(state.filter);
+  const scaleFactor = outputW / 1080;
+  const rgbStrength = layout.visualEffect === 'rgb-split' ? layout.effectStrength : 0;
+  const radius = Math.max(0, layout.cornerRadius * scaleFactor);
 
-  // Render each quadrant
-  for (const rect of rects) {
-    const q = state.quadrants[rect.id];
-    const anchor = resolveAnchorPoint(q, anchors);
-    const { scale, reqW, reqH } = computeQuadrantScale(rect, sw, sh, q, anchors);
+  ctx.save();
 
-    const drawW = sw * scale;
-    const drawH = sh * scale;
-
-    const halfVisX = reqW / (2 * drawW);
-    const halfVisY = reqH / (2 * drawH);
-
-    // Source center with user offset, clamped so quadrant never reveals black empty borders
-    const srcCx = clampCropCenter(anchor.x + q.offsetX, halfVisX);
-    const srcCy = clampCropCenter(anchor.y + q.offsetY, halfVisY);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x, rect.y, rect.w, rect.h);
-    ctx.clip();
-
-    // Translate to quadrant center, rotate & flip
-    ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
-    if (q.rotationDeg !== 0) {
-      ctx.rotate((q.rotationDeg * Math.PI) / 180);
-    }
-    ctx.scale(q.flipX ? -1 : 1, q.flipY ? -1 : 1);
-
-    ctx.filter = filterStr;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    ctx.drawImage(
-      source,
-      -srcCx * drawW,
-      -srcCy * drawH,
-      drawW,
-      drawH,
-    );
-
-    ctx.filter = 'none';
-    ctx.restore();
+  // Background fill (or blurred ambient video for cutout/card styles)
+  if (mode === 'film-strip') {
+    ctx.fillStyle = '#090808';
+    ctx.fillRect(0, 0, outputW, outputH);
+  } else if (mode === 'strip-3-offset') {
+    ctx.fillStyle = '#09090d';
+    ctx.fillRect(0, 0, outputW, outputH);
+  } else if (layout.backdropBlur || mode === 'polaroid-pip' || mode === 'center-heart' || mode === 'tri-arch') {
+    drawBlurredBackdrop(ctx, source, sw, sh, outputW, outputH, filterStr);
+  } else {
+    ctx.fillStyle = layout.gapPx > 0 ? layout.dividerColor : '#000000';
+    ctx.fillRect(0, 0, outputW, outputH);
   }
 
-  // Optional soft dreamy bloom/glow pass (matches reference lens soft sheen)
+  const rects = getQuadrantRects(outputW, outputH, layout);
+
+  // --- Special style renderers ---
+  if (mode === 'polaroid-pip') {
+    const tilts = [-4.2, 6.4];
+    rects.forEach((rect, idx) => {
+      const q = state.quadrants[rect.id];
+      const padSide = rect.w * 0.055;
+      const padTop = rect.w * 0.055;
+      const padBottom = rect.w * 0.16;
+
+      ctx.save();
+      ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.rotate((tilts[idx] * Math.PI) / 180);
+
+      // Instant Polaroid white frame + shadow
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+      ctx.shadowBlur = 32 * scaleFactor;
+      ctx.shadowOffsetY = 14 * scaleFactor;
+      ctx.fillStyle = '#faf8f3';
+      ctx.beginPath();
+      ctx.roundRect(
+        -rect.w / 2 - padSide,
+        -rect.h / 2 - padTop,
+        rect.w + padSide * 2,
+        rect.h + padTop + padBottom,
+        Math.max(4, radius),
+      );
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      // Inner photo window
+      const innerRect: QuadrantRect = {
+        id: rect.id,
+        x: -rect.w / 2,
+        y: -rect.h / 2,
+        w: rect.w,
+        h: rect.h,
+      };
+      ctx.beginPath();
+      ctx.roundRect(innerRect.x, innerRect.y, innerRect.w, innerRect.h, 4 * scaleFactor);
+      ctx.clip();
+      drawSourceInClip(ctx, source, sw, sh, innerRect, q, anchors, filterStr, rgbStrength);
+      ctx.restore();
+    });
+  } else if (mode === 'diagonal') {
+    const sy = outputH * layout.splitY;
+    const yLeft = sy + outputH * 0.24;
+    const yRight = sy - outputH * 0.24;
+
+    // Upper-left polygon (tl)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(outputW, 0);
+    ctx.lineTo(outputW, yRight);
+    ctx.lineTo(0, yLeft);
+    ctx.closePath();
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], state.quadrants.tl, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    // Lower-right polygon (tr)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, yLeft);
+    ctx.lineTo(outputW, yRight);
+    ctx.lineTo(outputW, outputH);
+    ctx.lineTo(0, outputH);
+    ctx.closePath();
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[1], state.quadrants.tr, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    // Crisp angled seam line
+    if (layout.gapPx > 0) {
+      ctx.save();
+      ctx.strokeStyle = layout.dividerColor;
+      ctx.lineWidth = Math.max(2, layout.gapPx * scaleFactor);
+      ctx.beginPath();
+      ctx.moveTo(0, yLeft);
+      ctx.lineTo(outputW, yRight);
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (mode === 'center-heart') {
+    const rect = rects[0];
+    const cx = outputW / 2;
+    const cy = outputH * 0.51;
+    const heartSize = rect.w * 1.02;
+
+    // Soft outer halo behind heart
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 190, 210, 0.72)';
+    ctx.shadowBlur = 46 * scaleFactor;
+    traceHeartPath(ctx, cx, cy, heartSize);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.restore();
+
+    // Clipped live video inside heart
+    ctx.save();
+    traceHeartPath(ctx, cx, cy, heartSize);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rect, state.quadrants.tl, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    // Delicate glowing rim
+    ctx.save();
+    traceHeartPath(ctx, cx, cy, heartSize);
+    ctx.strokeStyle = layout.gapPx > 0 ? layout.dividerColor : 'rgba(255,241,242,0.85)';
+    ctx.lineWidth = Math.max(3, layout.gapPx * scaleFactor);
+    ctx.stroke();
+    ctx.restore();
+  } else if (mode === 'tri-arch') {
+    const strokeColor = layout.gapPx > 0 ? layout.dividerColor : '#f8fafc';
+    const strokeW = Math.max(3, layout.gapPx * scaleFactor);
+
+    // Tall central arch (tl)
+    const arch = rects[0];
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 28 * scaleFactor;
+    traceArchPath(ctx, arch.x, arch.y, arch.w, arch.h);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, arch, state.quadrants.tl, anchors, filterStr, rgbStrength);
+    ctx.restore();
+    ctx.save();
+    traceArchPath(ctx, arch.x, arch.y, arch.w, arch.h);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = strokeW;
+    ctx.stroke();
+    ctx.restore();
+
+    // Two floating circular cutouts (bl & br)
+    for (const r of [rects[1], rects[2]]) {
+      const cx = r.x + r.w / 2;
+      const cy = r.y + r.h / 2;
+      const rad = r.w / 2;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+      ctx.shadowBlur = 24 * scaleFactor;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fillStyle = '#000';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.clip();
+      drawSourceInClip(ctx, source, sw, sh, r, state.quadrants[r.id], anchors, filterStr, rgbStrength);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW;
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (mode === 'pip-corner') {
+    // Full bleed background (tl) — must save/restore transform before drawing PIP!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rects[0].x, rects[0].y, rects[0].w, rects[0].h);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], state.quadrants.tl, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    // Floating rounded PIP (tr)
+    const pip = rects[1];
+    const pipRadius = Math.max(12 * scaleFactor, radius);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 32 * scaleFactor;
+    ctx.shadowOffsetY = 12 * scaleFactor;
+    ctx.beginPath();
+    ctx.roundRect(pip.x, pip.y, pip.w, pip.h, pipRadius);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, pip, state.quadrants.tr, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    // Subtle crisp border around PIP
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(pip.x, pip.y, pip.w, pip.h, pipRadius);
+    ctx.strokeStyle = layout.dividerColor;
+    ctx.lineWidth = Math.max(2, layout.gapPx * scaleFactor);
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    // Standard rect-based layouts (2x2, split-v, split-h, triple-hero, strip-3, film-strip, strip-3-offset, kaleido-4)
+    for (const rect of rects) {
+      const q = state.quadrants[rect.id];
+      ctx.save();
+
+      if (mode === 'strip-3-offset' && rgbStrength > 0) {
+        // Colored backing offset card behind each slice for authentic glitch depth
+        const off = Math.max(4, outputW * 0.011);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(rect.x - off, rect.y + off * 0.35, rect.w, rect.h, radius);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(rect.x + off, rect.y - off * 0.35, rect.w, rect.h, radius);
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      if (radius > 0) {
+        ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+      } else {
+        ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      }
+      ctx.clip();
+      drawSourceInClip(ctx, source, sw, sh, rect, q, anchors, filterStr, rgbStrength);
+      ctx.restore();
+    }
+
+    // Authentic 35mm sprocket holes & subtle gate labels for film-strip mode
+    if (mode === 'film-strip') {
+      const rail = Math.round(outputW * 0.095);
+      const holeW = rail * 0.44;
+      const holeH = outputH * 0.022;
+      const holeStep = outputH * 0.044;
+      const holeR = holeW * 0.25;
+
+      ctx.save();
+      ctx.fillStyle = '#e7e5e4';
+      ctx.globalAlpha = 0.85;
+      for (let y = outputH * 0.025; y < outputH - holeH; y += holeStep) {
+        ctx.beginPath();
+        ctx.roundRect((rail - holeW) / 2, y, holeW, holeH, holeR);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(outputW - rail + (rail - holeW) / 2, y, holeW, holeH, holeR);
+        ctx.fill();
+      }
+
+      // Subtle orange film edge numbers
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.72)';
+      ctx.font = `600 ${Math.round(outputW * 0.02)}px ui-monospace, SFMono-Regular, monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText('35MM', outputW / 2, outputH * 0.019);
+      ctx.fillText('KODAK 400', outputW / 2, outputH * 0.988);
+      ctx.restore();
+    }
+  }
+
+  // Optional soft dreamy bloom/glow pass
   if (state.filter.glow > 0) {
     ctx.save();
     const strength = Math.min(1, state.filter.glow / 100);
@@ -349,7 +829,7 @@ export function renderFrame(
     ctx.restore();
   }
 
-  // Subtle warm highlight wash for Warm Lens preset
+  // Subtle warm highlight wash
   if (state.filter.warmth > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'soft-light';
@@ -359,11 +839,48 @@ export function renderFrame(
     ctx.restore();
   }
 
-  // Optional overlay (center emoji sticker &/or caption)
+  // Visual effect: Vignette
+  if (layout.visualEffect === 'vignette' && layout.effectStrength > 0) {
+    const s = Math.min(1, layout.effectStrength / 100);
+    ctx.save();
+    const vg = ctx.createRadialGradient(
+      outputW / 2,
+      outputH / 2,
+      Math.min(outputW, outputH) * 0.28,
+      outputW / 2,
+      outputH / 2,
+      Math.max(outputW, outputH) * 0.72,
+    );
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(0,0,0,${(s * 0.68).toFixed(3)})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, outputW, outputH);
+    ctx.restore();
+  }
+
+  // Visual effect: Analog film grain
+  if (layout.visualEffect === 'film-grain' && layout.effectStrength > 0) {
+    const s = Math.min(1, layout.effectStrength / 100);
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = s * 0.24;
+    const pat = ctx.createPattern(getGrainCanvas(), 'repeat');
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, outputW, outputH);
+    }
+    ctx.restore();
+  }
+
+  // Optional camera viewfinder brackets
+  if (layout.showViewfinder) {
+    drawViewfinderBrackets(ctx, outputW, outputH);
+  }
+
+  // Optional center emoji / caption overlay
   if (state.overlay.enabled) {
-    const scaleFactor = outputW / 1080;
-    const cx = outputW * state.layout.splitX;
-    const cy = outputH * state.layout.splitY;
+    const cx = outputW * layout.splitX;
+    const cy = outputH * layout.splitY;
 
     if (state.overlay.centerEmoji.trim()) {
       const fontSize = Math.max(16, state.overlay.emojiSize * scaleFactor);
@@ -403,43 +920,35 @@ export function renderFrame(
     }
   }
 
-  // Preview-only guides & active quadrant highlight (never rendered on export)
+  // Preview-only guides & active tile highlight (never rendered on export)
   if (options?.drawGuides) {
-    const sx = outputW * state.layout.splitX;
-    const sy = outputH * state.layout.splitY;
-    const mode = state.layout.layoutMode;
+    const sx = outputW * layout.splitX;
+    const sy = outputH * layout.splitY;
 
     ctx.save();
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
     ctx.lineWidth = Math.max(1, outputW * 0.0025);
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    if (mode !== 'split-h') {
+    if (mode !== 'split-h' && mode !== 'center-heart' && mode !== 'strip-3' && mode !== 'film-strip') {
       ctx.moveTo(sx, mode === 'triple-hero' ? sy : 0);
       ctx.lineTo(sx, outputH);
     }
-    if (mode !== 'split-v') {
+    if (mode !== 'split-v' && mode !== 'center-heart') {
       ctx.moveTo(0, sy);
       ctx.lineTo(outputW, sy);
     }
     ctx.stroke();
 
-    // Center crosshair dot
     ctx.setLineDash([]);
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
-    ctx.arc(
-      mode === 'split-h' ? outputW / 2 : sx,
-      mode === 'split-v' ? outputH / 2 : sy,
-      Math.max(4, outputW * 0.01),
-      0,
-      Math.PI * 2,
-    );
+    ctx.arc(sx, sy, Math.max(4, outputW * 0.01), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  if (options?.highlightQuadrant) {
+  if (options?.highlightQuadrant && mode !== 'diagonal' && mode !== 'center-heart') {
     const target = rects.find((r) => r.id === options.highlightQuadrant);
     if (target) {
       ctx.save();

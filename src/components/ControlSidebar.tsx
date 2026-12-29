@@ -27,6 +27,7 @@ import {
   LAYOUT_MODE_OPTIONS,
   QUADRANT_LABELS,
   VARIATION_PRESETS,
+  VISUAL_EFFECT_OPTIONS,
   getActiveQuadrantIds,
   getTwinPair,
 } from '../presets/frame2x2';
@@ -540,7 +541,7 @@ export function ControlSidebar({
                     key={opt.id}
                     type="button"
                     onClick={() => onUpdateLayout({ layoutMode: opt.id })}
-                    className={`rounded-lg py-1.5 text-[11px] font-medium transition ${
+                    className={`rounded-lg py-1.5 text-[10px] font-medium transition ${
                       state.layout.layoutMode === opt.id
                         ? 'bg-amber-400 font-semibold text-zinc-950'
                         : 'text-zinc-400 hover:text-white'
@@ -549,6 +550,76 @@ export function ControlSidebar({
                     {opt.label}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Style Effects */}
+            <div className="space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-zinc-300">Texture / FX</span>
+                <div className="grid grid-cols-4 gap-1 rounded-lg bg-black/30 p-1">
+                  {VISUAL_EFFECT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdateLayout({ visualEffect: opt.id })}
+                      className={`rounded-md py-1.5 text-[10px] font-medium transition ${
+                        state.layout.visualEffect === opt.id
+                          ? 'bg-amber-400 font-semibold text-zinc-950'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {state.layout.visualEffect !== 'none' && (
+                <SliderRow
+                  label="FX Strength"
+                  value={state.layout.effectStrength}
+                  display={`${state.layout.effectStrength}%`}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(effectStrength) => onUpdateLayout({ effectStrength })}
+                />
+              )}
+
+              <SliderRow
+                label="Corner Radius"
+                value={state.layout.cornerRadius}
+                display={`${state.layout.cornerRadius} px`}
+                min={0}
+                max={48}
+                step={1}
+                onChange={(cornerRadius) => onUpdateLayout({ cornerRadius })}
+              />
+
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => onUpdateLayout({ backdropBlur: !state.layout.backdropBlur })}
+                  className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
+                    state.layout.backdropBlur
+                      ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Blur BG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateLayout({ showViewfinder: !state.layout.showViewfinder })}
+                  className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
+                    state.layout.showViewfinder
+                      ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Viewfinder
+                </button>
               </div>
             </div>
 

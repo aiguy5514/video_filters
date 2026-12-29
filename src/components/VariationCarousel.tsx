@@ -22,43 +22,152 @@ function MiniLayoutIcon({
   dividerColor: string;
 }) {
   const gapClass = gapPx > 0 ? 'gap-[1.5px]' : 'gap-[0.5px]';
-  const bgStyle = gapPx > 0 ? { backgroundColor: dividerColor } : { backgroundColor: 'rgba(255,255,255,0.2)' };
+  const bgStyle =
+    gapPx > 0 ? { backgroundColor: dividerColor } : { backgroundColor: 'rgba(255,255,255,0.2)' };
 
-  if (mode === 'split-v') {
-    return (
-      <div className={`grid h-10 w-7 grid-cols-2 overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
-        <div className={`bg-gradient-to-br ${accentGradient}`} />
-        <div className={`bg-gradient-to-bl ${accentGradient} opacity-80`} />
-      </div>
-    );
-  }
-  if (mode === 'split-h') {
-    return (
-      <div className={`grid h-10 w-7 grid-rows-2 overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
-        <div className={`bg-gradient-to-b ${accentGradient}`} />
-        <div className={`bg-gradient-to-t ${accentGradient} opacity-80`} />
-      </div>
-    );
-  }
-  if (mode === 'triple-hero') {
-    return (
-      <div className={`flex h-10 w-7 flex-col overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
-        <div className={`h-[54%] w-full bg-gradient-to-br ${accentGradient}`} />
-        <div className={`grid flex-1 grid-cols-2 ${gapClass}`}>
-          <div className={`bg-gradient-to-tr ${accentGradient} opacity-80`} />
-          <div className={`bg-gradient-to-tl ${accentGradient} opacity-70`} />
+  switch (mode) {
+    case 'film-strip':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-stone-950 ring-1 ring-white/20">
+          <div className="flex h-full w-[5px] flex-col justify-evenly items-center">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className="h-[3px] w-[2.5px] rounded-[0.5px] bg-stone-300/80" />
+            ))}
+          </div>
+          <div className="flex h-[34px] flex-1 flex-col gap-[2px] py-[1px]">
+            <div className={`flex-1 rounded-[1px] bg-gradient-to-br ${accentGradient}`} />
+            <div className={`flex-1 rounded-[1px] bg-gradient-to-br ${accentGradient} opacity-85`} />
+            <div className={`flex-1 rounded-[1px] bg-gradient-to-br ${accentGradient} opacity-75`} />
+          </div>
+          <div className="flex h-full w-[5px] flex-col justify-evenly items-center">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className="h-[3px] w-[2.5px] rounded-[0.5px] bg-stone-300/80" />
+            ))}
+          </div>
         </div>
-      </div>
-    );
+      );
+    case 'polaroid-pip':
+      return (
+        <div className="relative h-10 w-7 overflow-hidden rounded-md bg-zinc-800/80 ring-1 ring-white/20">
+          <div
+            className={`absolute left-[3px] top-[5px] h-[24px] w-[18px] -rotate-6 rounded-[1.5px] bg-stone-100 p-[1.5px] pb-[4px] shadow`}
+          >
+            <div className={`h-full w-full bg-gradient-to-br ${accentGradient}`} />
+          </div>
+          <div
+            className={`absolute bottom-[3px] right-[2px] h-[16px] w-[13px] rotate-6 rounded-[1.5px] bg-stone-100 p-[1px] pb-[3px] shadow`}
+          >
+            <div className={`h-full w-full bg-gradient-to-tl ${accentGradient}`} />
+          </div>
+        </div>
+      );
+    case 'diagonal':
+      return (
+        <div className="relative h-10 w-7 overflow-hidden rounded-md bg-zinc-900 ring-1 ring-white/20">
+          <div
+            className={`absolute inset-0 bg-gradient-to-br ${accentGradient}`}
+            style={{ clipPath: 'polygon(0 0, 100% 0, 100% 26%, 0 74%)' }}
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-tl from-zinc-950 via-cyan-900 to-cyan-400/70"
+            style={{ clipPath: 'polygon(0 74%, 100% 26%, 100% 100%, 0 100%)' }}
+          />
+          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 28 40" preserveAspectRatio="none">
+            <line x1="0" y1="29.6" x2="28" y2="10.4" stroke="#ffffff" strokeWidth="1.5" />
+          </svg>
+        </div>
+      );
+    case 'kaleido-4':
+      return (
+        <div className="grid h-10 w-7 grid-cols-2 grid-rows-2 overflow-hidden rounded-md ring-1 ring-white/20">
+          <div className={`bg-gradient-to-br ${accentGradient}`} />
+          <div className={`bg-gradient-to-bl ${accentGradient}`} />
+          <div className={`bg-gradient-to-tr ${accentGradient}`} />
+          <div className={`bg-gradient-to-tl ${accentGradient}`} />
+        </div>
+      );
+    case 'center-heart':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-rose-950/80 ring-1 ring-white/20">
+          <svg viewBox="0 0 24 24" className="h-5 w-5 drop-shadow">
+            <path
+              d="M12 21s-7-4.5-9.2-8.7C.9 8.6 3.1 4.5 7.2 4.5c2.2 0 3.7 1.2 4.8 2.8 1.1-1.6 2.6-2.8 4.8-2.8 4.1 0 6.3 4.1 4.4 7.8C19 16.5 12 21 12 21z"
+              fill="#fb7185"
+              stroke="#fff1f2"
+              strokeWidth="1.4"
+            />
+          </svg>
+        </div>
+      );
+    case 'tri-arch':
+      return (
+        <div className="relative h-10 w-7 overflow-hidden rounded-md bg-teal-950/80 ring-1 ring-white/20">
+          <div
+            className={`mx-auto mt-[3px] h-[22px] w-[18px] rounded-t-full border border-white/80 bg-gradient-to-b ${accentGradient}`}
+          />
+          <div className="absolute bottom-[4px] left-[2px] h-[11px] w-[11px] rounded-full border border-white/80 bg-teal-400/80" />
+          <div className="absolute bottom-[4px] right-[2px] h-[11px] w-[11px] rounded-full border border-white/80 bg-emerald-300/80" />
+        </div>
+      );
+    case 'pip-corner':
+      return (
+        <div className={`relative h-10 w-7 overflow-hidden rounded-md bg-gradient-to-br ${accentGradient} ring-1 ring-white/20`}>
+          <div className="absolute bottom-[3px] right-[3px] h-[14px] w-[11px] rounded-[3px] border border-white/90 bg-zinc-900/90 shadow" />
+          <span className="absolute left-[2px] top-[2px] h-[3px] w-[3px] border-l border-t border-white/80" />
+          <span className="absolute right-[2px] top-[2px] h-[3px] w-[3px] border-r border-t border-white/80" />
+        </div>
+      );
+    case 'strip-3':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[2px] overflow-hidden rounded-md bg-black p-[1.5px] ring-1 ring-white/20">
+          <div className={`flex-1 bg-gradient-to-r ${accentGradient}`} />
+          <div className={`flex-1 bg-gradient-to-l ${accentGradient} opacity-85`} />
+          <div className={`flex-1 bg-gradient-to-r ${accentGradient} opacity-75`} />
+        </div>
+      );
+    case 'strip-3-offset':
+      return (
+        <div className="flex h-10 w-7 flex-col justify-center gap-[2.5px] overflow-hidden rounded-md bg-zinc-950 p-[2px] ring-1 ring-white/20">
+          <div className={`h-[9px] w-[85%] rounded-[1px] bg-gradient-to-r ${accentGradient} shadow-[-1px_0_0_#22d3ee,1px_0_0_#f43f5e]`} />
+          <div className={`ml-auto h-[9px] w-[85%] rounded-[1px] bg-gradient-to-r ${accentGradient} shadow-[-1px_0_0_#22d3ee,1px_0_0_#f43f5e]`} />
+          <div className={`h-[9px] w-[85%] rounded-[1px] bg-gradient-to-r ${accentGradient} shadow-[-1px_0_0_#22d3ee,1px_0_0_#f43f5e]`} />
+        </div>
+      );
+    case 'split-v':
+      return (
+        <div className={`grid h-10 w-7 grid-cols-2 overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
+          <div className={`bg-gradient-to-br ${accentGradient}`} />
+          <div className={`bg-gradient-to-bl ${accentGradient} opacity-80`} />
+        </div>
+      );
+    case 'split-h':
+      return (
+        <div className={`grid h-10 w-7 grid-rows-2 overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
+          <div className={`bg-gradient-to-b ${accentGradient}`} />
+          <div className={`bg-gradient-to-t ${accentGradient} opacity-80`} />
+        </div>
+      );
+    case 'triple-hero':
+      return (
+        <div className={`flex h-10 w-7 flex-col overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
+          <div className={`h-[54%] w-full bg-gradient-to-br ${accentGradient}`} />
+          <div className={`grid flex-1 grid-cols-2 ${gapClass}`}>
+            <div className={`bg-gradient-to-tr ${accentGradient} opacity-80`} />
+            <div className={`bg-gradient-to-tl ${accentGradient} opacity-70`} />
+          </div>
+        </div>
+      );
+    case '2x2':
+    default:
+      return (
+        <div className={`grid h-10 w-7 grid-cols-2 grid-rows-2 overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
+          <div className={`bg-gradient-to-br ${accentGradient}`} />
+          <div className={`bg-gradient-to-bl ${accentGradient} opacity-80`} />
+          <div className={`bg-gradient-to-tr ${accentGradient} opacity-75`} />
+          <div className={`bg-gradient-to-tl ${accentGradient} opacity-95`} />
+        </div>
+      );
   }
-  return (
-    <div className={`grid h-10 w-7 grid-cols-2 grid-rows-2 overflow-hidden rounded-md p-[1px] ${gapClass}`} style={bgStyle}>
-      <div className={`bg-gradient-to-br ${accentGradient}`} />
-      <div className={`bg-gradient-to-bl ${accentGradient} opacity-80`} />
-      <div className={`bg-gradient-to-tr ${accentGradient} opacity-75`} />
-      <div className={`bg-gradient-to-tl ${accentGradient} opacity-95`} />
-    </div>
-  );
 }
 
 export function VariationCarousel({
@@ -70,7 +179,6 @@ export function VariationCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // Smoothly scroll the active variation card into center view whenever it changes
   useEffect(() => {
     const el = itemRefs.current[activeVariationId];
     if (el) {
@@ -113,7 +221,7 @@ export function VariationCarousel({
                 onClick={() => onSelectVariation(preset.id)}
                 className={`group relative flex shrink-0 snap-center items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition-all ${
                   active
-                    ? 'border-amber-400/80 bg-amber-400/12 shadow-[0_0_20px_rgba(251,191,36,0.16)] scale-[1.02]'
+                    ? 'scale-[1.02] border-amber-400/80 bg-amber-400/12 shadow-[0_0_20px_rgba(251,191,36,0.16)]'
                     : 'border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]'
                 }`}
               >
@@ -126,7 +234,7 @@ export function VariationCarousel({
                 <div className="pr-1 leading-tight">
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`text-[11px] font-semibold whitespace-nowrap ${
+                      className={`whitespace-nowrap text-[11px] font-semibold ${
                         active ? 'text-amber-200' : 'text-zinc-200'
                       }`}
                     >
