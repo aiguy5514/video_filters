@@ -1131,39 +1131,23 @@ export function renderFrame(
     const baseFilter = buildFilterString(
       mergeFilterConfig(state.filter, {
         brightness: g.brightness - 100,
-        contrast: g.contrast - 100 + e * 8,
+        contrast: g.contrast - 100 + e * 5,
         saturation: g.saturation - 100,
         warmth: g.warmth,
       }),
     );
 
-    // Subtle adaptive split breathing: shifts slightly toward face / motion so TL never cuts awkward
-    const faceOffX = anchors.detected ? (anchors.face.x - 0.5) * 0.14 : 0;
-    const faceOffY = anchors.detected ? (anchors.face.y - 0.45) * 0.12 : 0;
-    const motionShiftX = (sceneStats.motionCenter.x - 0.5) * e * 0.1;
-    const dynSplitX = Math.max(0.38, Math.min(0.62, layout.splitX + (faceOffX + motionShiftX) * adaptiveK));
-    const dynSplitY = Math.max(0.38, Math.min(0.62, layout.splitY + faceOffY * adaptiveK));
-    const dynRects = getQuadrantRects(outputW, outputH, {
-      ...layout,
-      layoutMode: '2x2',
-      splitX: dynSplitX,
-      splitY: dynSplitY,
-    });
-
-    // Dark/bright footage picks a contrasting palette-derived hairline seam
+    // Rock-steady 2x2 dividers (respecting user's splitX/splitY — zero distracting shake)
     ctx.save();
     ctx.fillStyle = sceneStats.avgLuma < 0.4 ? sceneStats.palette[3] : sceneStats.matteColor;
     ctx.fillRect(0, 0, outputW, outputH);
     ctx.restore();
 
-    for (const rect of dynRects) {
+    for (const rect of rects) {
       const baseQ = state.quadrants[rect.id];
+      // Subtle, cinematic micro-zoom on high motion (max +4.5% instead of jarring bounces)
       const dynQ: QuadrantConfig =
-        rect.id === 'br'
-          ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.18) }
-          : rect.id === 'tr' || rect.id === 'bl'
-            ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.08) }
-            : baseQ;
+        rect.id === 'br' ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.045) } : baseQ;
 
       ctx.save();
       ctx.beginPath();
@@ -1179,7 +1163,7 @@ export function renderFrame(
         dynQ,
         anchors,
         baseFilter,
-        Math.max(rgbStrength, rect.id === 'br' ? e * 42 : 0),
+        Math.max(rgbStrength, rect.id === 'br' ? e * 18 : 0),
       );
       ctx.restore();
     }
@@ -1204,26 +1188,26 @@ export function renderFrame(
       }),
     );
 
-    // Build smart target coordinates for each quadrant (works even with NO face in the video!)
+    // Locked, hysteresis-stabilized targets (never jump or swap order frame-to-frame)
     const dp0 = sceneStats.detailPoints[0] ?? { x: 0.35, y: 0.38, score: 0.5 };
     const dp1 = sceneStats.detailPoints[1] ?? { x: 0.65, y: 0.42, score: 0.4 };
     const dp2 = sceneStats.detailPoints[2] ?? { x: 0.5, y: 0.68, score: 0.3 };
-    const hs0 = sceneStats.hotspots[0];
-    const hs1 = sceneStats.hotspots[1];
+    const ch0 = sceneStats.cropHotspots[0];
+    const ch1 = sceneStats.cropHotspots[1];
 
-    // TR: face eyes if detected, else #1 high-detail spot
+    // TR: face eyes if detected, else #1 locked detail spot
     const trTarget = anchors.detected
       ? anchors.eyes ?? anchors.face
       : { x: dp0.x, y: dp0.y };
-    // BL: brightest real hotspot outside face, else #2 high-detail spot
+    // BL: locked bright hotspot outside face, else #2 locked detail spot
     const blTarget =
-      hs0 && (!anchors.detected || Math.hypot(hs0.x - anchors.face.x, hs0.y - anchors.face.y) > 0.16)
-        ? { x: hs0.x, y: hs0.y }
+      ch0 && (!anchors.detected || Math.hypot(ch0.x - anchors.face.x, ch0.y - anchors.face.y) > 0.16)
+        ? ch0
         : { x: dp1.x, y: dp1.y };
-    // BR: #2 bright hotspot, else lips (if face detected) or #3 detail spot
+    // BR: #2 locked hotspot, else lips (if face detected) or #3 locked detail spot
     const brTarget =
-      hs1 && Math.hypot(hs1.x - blTarget.x, hs1.y - blTarget.y) > 0.16
-        ? { x: hs1.x, y: hs1.y }
+      ch1 && Math.hypot(ch1.x - blTarget.x, ch1.y - blTarget.y) > 0.16
+        ? ch1
         : anchors.detected
           ? anchors.lips
           : { x: dp2.x, y: dp2.y };
@@ -1283,46 +1267,28 @@ export function renderFrame(
     ctx.restore();
   } else if (mode === 'motion-split') {
     const e = Math.max(0, Math.min(1, sceneStats.motionEnergy)) * adaptiveK;
-    // Crosshairs dynamically shift slightly toward where movement is happening
-    const dynSplitX = Math.max(
-      0.34,
-      Math.min(0.66, layout.splitX + (sceneStats.motionCenter.x - 0.5) * (0.14 + e * 0.14) * adaptiveK),
-    );
-    const dynSplitY = Math.max(
-      0.34,
-      Math.min(0.66, layout.splitY + (sceneStats.motionCenter.y - 0.5) * (0.12 + e * 0.12) * adaptiveK),
-    );
-    const dynGap = layout.gapPx + e * 10;
-    const dynRects = getQuadrantRects(outputW, outputH, {
-      ...layout,
-      layoutMode: '2x2',
-      splitX: dynSplitX,
-      splitY: dynSplitY,
-      gapPx: dynGap,
-    });
 
-    // Seam glow intensifies with live video's accent color as movement spikes
+    // Stationary, rock-steady 2x2 grid — divider color & subtle glow react to motion instead of shaking!
     ctx.save();
-    ctx.fillStyle = e > 0.25 ? sceneStats.accentColor : sceneStats.matteColor;
+    ctx.fillStyle = e > 0.22 ? sceneStats.accentColor : sceneStats.matteColor;
     ctx.fillRect(0, 0, outputW, outputH);
     ctx.restore();
 
     const dynFilter = buildFilterString(
       mergeFilterConfig(state.filter, {
-        contrast: Math.round(e * 10),
-        saturation: Math.round(e * 14),
+        contrast: Math.round(e * 6),
+        saturation: Math.round(e * 10),
       }),
     );
 
-    for (const rect of dynRects) {
+    for (const rect of rects) {
       const baseQ = state.quadrants[rect.id];
+      // TR gently glides onto the heavily smoothed motion centroid with mild +6.5% zoom max
       const override = rect.id === 'tr' ? sceneStats.motionCenter : undefined;
       const dynQ: QuadrantConfig =
         rect.id === 'tr'
-          ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.22) }
-          : rect.id === 'br'
-            ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.12) }
-            : baseQ;
+          ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.065) }
+          : baseQ;
 
       ctx.save();
       ctx.beginPath();
@@ -1338,14 +1304,15 @@ export function renderFrame(
         dynQ,
         anchors,
         dynFilter,
-        rect.id === 'tr' ? Math.max(rgbStrength, e * 62) : Math.max(rgbStrength, e * 22),
+        rect.id === 'tr' ? Math.max(rgbStrength, e * 24) : rgbStrength,
         override,
       );
       ctx.restore();
     }
   } else if (mode === 'luma-trio') {
     const mood = classifyMood(sceneStats, adaptiveK * 0.85);
-    const isLowLight = sceneStats.avgLuma < 0.36;
+    // Locked from first frame of clip so bottom tiles NEVER flip between 0° and 90° mid-video
+    const isLowLight = sceneStats.initialLowLight;
     const trioFilter = buildFilterString(
       mergeFilterConfig(state.filter, {
         brightness: mood.brightness - 100,
@@ -1355,30 +1322,20 @@ export function renderFrame(
       }),
     );
 
-    // Top hero height adapts slightly to scene brightness/composition
-    const dynSplitY = Math.max(0.46, Math.min(0.66, layout.splitY + (isLowLight ? 0.04 : -0.02) * adaptiveK));
-    const trioRects = getQuadrantRects(outputW, outputH, {
-      ...layout,
-      layoutMode: 'triple-hero',
-      splitY: dynSplitY,
-    });
-
     ctx.save();
     ctx.fillStyle = sceneStats.matteColor;
     ctx.fillRect(0, 0, outputW, outputH);
     ctx.restore();
 
-    const hs0 = sceneStats.hotspots[0];
+    const ch0 = sceneStats.cropHotspots[0];
     const blOverride = isLowLight
       ? anchors.eyes ?? sceneStats.detailPoints[0]
       : undefined;
     const brOverride = isLowLight
-      ? hs0
-        ? { x: hs0.x, y: hs0.y }
-        : sceneStats.detailPoints[1]
+      ? ch0 ?? sceneStats.detailPoints[1]
       : undefined;
 
-    for (const rect of trioRects) {
+    for (const rect of rects) {
       const baseQ = state.quadrants[rect.id];
       const override = rect.id === 'bl' ? blOverride : rect.id === 'br' ? brOverride : undefined;
       const dynQ: QuadrantConfig =
@@ -1398,7 +1355,7 @@ export function renderFrame(
     }
 
     // Sleek live 3-color palette accent seam along the horizontal hero split
-    const seamY = trioRects[0].y + trioRects[0].h;
+    const seamY = rects[0].y + rects[0].h;
     const seamH = Math.max(4, Math.round(7 * scaleFactor));
     const segW = outputW / 3;
     ctx.save();
@@ -1838,13 +1795,13 @@ export function renderFrame(
     const baseQ = state.quadrants.tl;
     const dynamicQ: QuadrantConfig = {
       ...baseQ,
-      zoom: baseQ.zoom * (1 + e * 0.14),
+      zoom: baseQ.zoom * (1 + e * 0.055),
     };
-    const dynamicRgb = Math.max(rgbStrength, e * 68);
+    const dynamicRgb = Math.max(rgbStrength, e * 28);
     const dynamicFilter = buildFilterString(
       mergeFilterConfig(state.filter, {
-        contrast: Math.round(e * 12),
-        saturation: Math.round(e * 14),
+        contrast: Math.round(e * 7),
+        saturation: Math.round(e * 9),
       }),
     );
 
@@ -1856,7 +1813,7 @@ export function renderFrame(
     ctx.restore();
 
     // Subtle energy rim glow keyed to live video's extracted accent color
-    if (e > 0.06) {
+    if (e > 0.08) {
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       const rim = ctx.createRadialGradient(
@@ -1869,7 +1826,7 @@ export function renderFrame(
       );
       rim.addColorStop(0, 'rgba(0,0,0,0)');
       rim.addColorStop(1, sceneStats.accentColor);
-      ctx.globalAlpha = Math.min(0.42, e * 0.44);
+      ctx.globalAlpha = Math.min(0.28, e * 0.3);
       ctx.fillStyle = rim;
       ctx.fillRect(0, 0, outputW, outputH);
       ctx.restore();

@@ -52,13 +52,17 @@ export interface SceneStats {
   matteColor: string;
   /** Vibrant highlight accent color from the frame */
   accentColor: string;
-  /** Up to 6 spatially-separated bright specular hotspots */
+  /** Up to 6 spatially-separated bright specular hotspots (smoothed for glow) */
   hotspots: SceneHotspot[];
-  /** Weighted centroid of frame-to-frame motion (0..1) */
+  /** Weighted centroid of frame-to-frame motion (0..1, heavily smoothed) */
   motionCenter: { x: number; y: number };
-  /** Up to 3 spatially-separated high-detail/edge regions for smart non-face crops */
+  /** Up to 3 locked, hysteresis-stabilized high-detail regions for steady non-face crops */
   detailPoints: SceneDetailPoint[];
-  /** Frame-to-frame motion intensity (0..1) */
+  /** Up to 2 locked bright hotspot anchors for steady crop targeting */
+  cropHotspots: Array<{ x: number; y: number }>;
+  /** Initial mood lock captured on first sampled frame to prevent mid-clip layout snapping */
+  initialLowLight: boolean;
+  /** Frame-to-frame motion intensity (0..1, deadzoned & smoothed) */
   motionEnergy: number;
   /** Timestamp (seconds) of the last sampled frame */
   sampledAt: number;
@@ -136,6 +140,11 @@ export const DEFAULT_SCENE_STATS: SceneStats = {
     { x: 0.65, y: 0.42, score: 0.4 },
     { x: 0.5, y: 0.68, score: 0.3 },
   ],
+  cropHotspots: [
+    { x: 0.35, y: 0.35 },
+    { x: 0.65, y: 0.62 },
+  ],
+  initialLowLight: false,
   motionEnergy: 0,
   sampledAt: 0,
 };
@@ -336,6 +345,9 @@ export class SceneAnalyzer {
   private hasPrev = false;
   private smoothed: SceneStats | null = null;
   private lastSampleTime = -1;
+  private lockedDetailPoints: SceneDetailPoint[] | null = null;
+  private lockedCropHotspots: Array<{ x: number; y: number; luma: number }> | null = null;
+  private initialLowLight: boolean | null = null;
   private hist = new Uint16Array(64);
   private bucketWeight = new Float32Array(512);
   private bucketR = new Float32Array(512);
@@ -355,6 +367,9 @@ export class SceneAnalyzer {
   reset(): void {
     this.hasPrev = false;
     this.smoothed = null;
+    this.lockedDetailPoints = null;
+    this.lockedCropHotspots = null;
+    this.initialLowLight = null;
     this.lastSampleTime = -1;
   }
 
@@ -381,6 +396,9 @@ export class SceneAnalyzer {
     if (jumped && (options?.forceResetOnJump ?? true)) {
       this.hasPrev = false;
       this.smoothed = null;
+      this.lockedDetailPoints = null;
+      this.lockedCropHotspots = null;
+      this.initialLowLight = null;
     }
 
     // Draw downscaled frame into 48x48 buffer
@@ -472,7 +490,8 @@ export class SceneAnalyzer {
         if (this.hasPrev) {
           const diff = Math.abs(luma - this.prevLuma[idx]);
           motionSum += diff;
-          if (diff > 0.04) {
+          // Higher threshold so sensor noise / compression flicker never pulls the motion centroid
+          if (diff > 0.085) {
             motionWeightSum += diff;
             motionXSum += nx * diff;
             motionYSum += ny * diff;
@@ -639,16 +658,87 @@ export class SceneAnalyzer {
       );
     }
 
-    const motionCenter =
-      motionWeightSum > 0.08
-        ? {
-            x: clamp(motionXSum / motionWeightSum, 0.12, 0.88),
-            y: clamp(motionYSum / motionWeightSum, 0.12, 0.88),
-          }
-        : { x: fx, y: fy };
+    // Lock detail crop points with strong hysteresis so crops stay rock-steady instead of hopping
+    let stableDetailPoints: SceneDetailPoint[];
+    if (!this.lockedDetailPoints) {
+      stableDetailPoints = detailPoints;
+      this.lockedDetailPoints = detailPoints.map((d) => ({ ...d }));
+    } else {
+      stableDetailPoints = this.lockedDetailPoints.map((locked, i) => {
+        // Measure current score near the locked region so we only switch on a REAL scene change
+        const cellX = Math.max(0, Math.min(5, Math.floor(locked.x * 6)));
+        const cellY = Math.max(0, Math.min(5, Math.floor(locked.y * 6)));
+        const lockedNowScore = this.detailGrid[cellY * 6 + cellX];
+        const challenger = detailPoints[i] ?? locked;
+        const farEnough = Math.hypot(challenger.x - locked.x, challenger.y - locked.y) > 0.2;
+        if (farEnough && challenger.score > Math.max(1.2, lockedNowScore * 1.9)) {
+          // Very gentle glide toward new region instead of snapping
+          return {
+            x: locked.x + (challenger.x - locked.x) * 0.035,
+            y: locked.y + (challenger.y - locked.y) * 0.035,
+            score: locked.score + (challenger.score - locked.score) * 0.08,
+          };
+        }
+        return { ...locked, score: lockedNowScore };
+      });
+      this.lockedDetailPoints = stableDetailPoints;
+    }
 
-    // Raw motion score normalized so normal handheld/dance motion maps nicely to 0.15..0.95
-    const rawMotion = this.hasPrev ? clamp((motionSum / n) * 9.5, 0, 1) : 0;
+    // Lock bright hotspot anchors for crops (only switches if a new hotspot clearly dominates)
+    const fallbackH0 = stableDetailPoints[0] ?? { x: 0.35, y: 0.35 };
+    const fallbackH1 = stableDetailPoints[1] ?? { x: 0.65, y: 0.62 };
+    const rawH0 = hotspots[0] ?? { x: fallbackH0.x, y: fallbackH0.y, luma: 0.5 };
+    const rawH1 = hotspots[1] ?? { x: fallbackH1.x, y: fallbackH1.y, luma: 0.45 };
+    if (!this.lockedCropHotspots) {
+      this.lockedCropHotspots = [
+        { x: rawH0.x, y: rawH0.y, luma: rawH0.luma },
+        { x: rawH1.x, y: rawH1.y, luma: rawH1.luma },
+      ];
+    } else {
+      const nextLocked: Array<{ x: number; y: number; luma: number }> = [];
+      const raws = [rawH0, rawH1];
+      for (let i = 0; i < 2; i++) {
+        const lk = this.lockedCropHotspots[i];
+        const rw = raws[i];
+        const dist = Math.hypot(rw.x - lk.x, rw.y - lk.y);
+        if (dist < 0.16) {
+          // Tiny micro-drift stabilization
+          nextLocked.push({
+            x: lk.x + (rw.x - lk.x) * 0.03,
+            y: lk.y + (rw.y - lk.y) * 0.03,
+            luma: lk.luma + (rw.luma - lk.luma) * 0.08,
+          });
+        } else if (rw.luma > lk.luma + 0.16) {
+          nextLocked.push({
+            x: lk.x + (rw.x - lk.x) * 0.025,
+            y: lk.y + (rw.y - lk.y) * 0.025,
+            luma: lk.luma + (rw.luma - lk.luma) * 0.05,
+          });
+        } else {
+          nextLocked.push(lk);
+        }
+      }
+      this.lockedCropHotspots = nextLocked;
+    }
+
+    // Raw motion score with deadzone so subtle handheld grain & blinking stay calm (0%)
+    const scaledMotion = this.hasPrev ? clamp((motionSum / n) * 8.2, 0, 1) : 0;
+    const rawMotion = scaledMotion < 0.15 ? 0 : clamp((scaledMotion - 0.15) / 0.85, 0, 1);
+
+    const motionCenter =
+      motionWeightSum > 0.35 && rawMotion > 0.08
+        ? {
+            x: clamp(motionXSum / motionWeightSum, 0.18, 0.82),
+            y: clamp(motionYSum / motionWeightSum, 0.18, 0.82),
+          }
+        : this.smoothed
+          ? this.smoothed.motionCenter
+          : { x: fx, y: fy };
+
+    if (this.initialLowLight === null) {
+      this.initialLowLight = avgLuma < 0.35;
+    }
+
     this.hasPrev = true;
     this.lastSampleTime = timeSec;
 
@@ -673,7 +763,12 @@ export class SceneAnalyzer {
       accentColor,
       hotspots,
       motionCenter,
-      detailPoints,
+      detailPoints: stableDetailPoints,
+      cropHotspots: [
+        { x: this.lockedCropHotspots[0].x, y: this.lockedCropHotspots[0].y },
+        { x: this.lockedCropHotspots[1].x, y: this.lockedCropHotspots[1].y },
+      ],
+      initialLowLight: this.initialLowLight,
       motionEnergy: rawMotion,
       sampledAt: timeSec,
     };
@@ -684,8 +779,31 @@ export class SceneAnalyzer {
     }
 
     const p = this.smoothed;
-    const a = 0.2; // Smooth color/exposure transitions with zero flicker
-    const am = rawMotion > p.motionEnergy ? 0.42 : 0.14; // Snappy attack, silky decay for motion
+    // Silky, tripod-steady EMA smoothing (prevents distracting flicker & twitching)
+    const a = 0.06;
+    const ap = 0.05;
+    const am = rawMotion > p.motionEnergy ? 0.1 : 0.045;
+
+    // Nearest-neighbor smooth matching for bright glow hotspots (stops halos from teleporting)
+    const smoothedHotspots: SceneHotspot[] = [];
+    for (const fh of fresh.hotspots) {
+      const match = p.hotspots.find((ph) => Math.hypot(ph.x - fh.x, ph.y - fh.y) < 0.22);
+      if (match) {
+        smoothedHotspots.push({
+          x: match.x + (fh.x - match.x) * 0.12,
+          y: match.y + (fh.y - match.y) * 0.12,
+          luma: match.luma + (fh.luma - match.luma) * 0.14,
+          r: match.r + (fh.r - match.r) * 0.12,
+          g: match.g + (fh.g - match.g) * 0.12,
+          b: match.b + (fh.b - match.b) * 0.12,
+        });
+      } else {
+        smoothedHotspots.push({
+          ...fh,
+          luma: 0.68 + (fh.luma - 0.68) * 0.35, // fade in gently instead of popping
+        });
+      }
+    }
 
     this.smoothed = {
       sampled: true,
@@ -704,28 +822,21 @@ export class SceneAnalyzer {
       faceLuma: p.faceLuma + (fresh.faceLuma - p.faceLuma) * a,
       bgLuma: p.bgLuma + (fresh.bgLuma - p.bgLuma) * a,
       palette: [
-        lerpHex(p.palette[0], fresh.palette[0], 0.16),
-        lerpHex(p.palette[1], fresh.palette[1], 0.16),
-        lerpHex(p.palette[2], fresh.palette[2], 0.16),
-        lerpHex(p.palette[3], fresh.palette[3], 0.16),
+        lerpHex(p.palette[0], fresh.palette[0], ap),
+        lerpHex(p.palette[1], fresh.palette[1], ap),
+        lerpHex(p.palette[2], fresh.palette[2], ap),
+        lerpHex(p.palette[3], fresh.palette[3], ap),
       ],
-      matteColor: lerpHex(p.matteColor, fresh.matteColor, 0.16),
-      accentColor: lerpHex(p.accentColor, fresh.accentColor, 0.16),
-      hotspots: fresh.hotspots,
+      matteColor: lerpHex(p.matteColor, fresh.matteColor, ap),
+      accentColor: lerpHex(p.accentColor, fresh.accentColor, ap),
+      hotspots: smoothedHotspots,
       motionCenter: {
-        x: p.motionCenter.x + (fresh.motionCenter.x - p.motionCenter.x) * 0.18,
-        y: p.motionCenter.y + (fresh.motionCenter.y - p.motionCenter.y) * 0.18,
+        x: p.motionCenter.x + (fresh.motionCenter.x - p.motionCenter.x) * 0.045,
+        y: p.motionCenter.y + (fresh.motionCenter.y - p.motionCenter.y) * 0.045,
       },
-      detailPoints: fresh.detailPoints.map((dp, i) => {
-        const prev = p.detailPoints[i];
-        return prev
-          ? {
-              x: prev.x + (dp.x - prev.x) * 0.12,
-              y: prev.y + (dp.y - prev.y) * 0.12,
-              score: prev.score + (dp.score - prev.score) * 0.15,
-            }
-          : dp;
-      }),
+      detailPoints: stableDetailPoints,
+      cropHotspots: fresh.cropHotspots,
+      initialLowLight: this.initialLowLight,
       motionEnergy: p.motionEnergy + (rawMotion - p.motionEnergy) * am,
       sampledAt: timeSec,
     };
@@ -781,7 +892,7 @@ export function formatAdaptiveSummary(
     case 'motion-split':
       return `Tracking action @ ${Math.round(stats.motionCenter.x * 100)}%, ${Math.round(stats.motionCenter.y * 100)}%`;
     case 'luma-trio':
-      return stats.avgLuma < 0.36
+      return stats.initialLowLight
         ? 'Low-light trio: eyes + brightest glow'
         : 'Portrait trio: hero + mirrored macros';
     case 'palette-2x2':
