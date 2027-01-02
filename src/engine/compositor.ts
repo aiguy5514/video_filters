@@ -9,6 +9,12 @@ import type {
   QuadrantRect,
 } from '../types/editor';
 import { renderFisheyeFrame } from './fisheye';
+import {
+  DEFAULT_SCENE_STATS,
+  classifyMood,
+  computeAutoGrade,
+  type SceneStats,
+} from './sceneAnalyzer';
 
 export function getOutputDimensions(
   aspectRatio: AspectRatioOption,
@@ -71,6 +77,7 @@ export function getQuadrantRects(
         { id: 'tl', x: 0, y: 0, w: width, h: Math.max(1, splitY - halfGap) },
         { id: 'bl', x: 0, y: splitY + halfGap, w: width, h: Math.max(1, height - splitY - halfGap) },
       ];
+    case 'luma-trio':
     case 'triple-hero':
       return [
         { id: 'tl', x: 0, y: 0, w: width, h: Math.max(1, splitY - halfGap) },
@@ -163,7 +170,26 @@ export function getQuadrantRects(
     case 'y2k-blush':
     case 'fisheye':
     case 'beat-zoom':
+    case 'auto-grade':
+    case 'face-spotlight':
+    case 'luma-glow':
+    case 'smart-mood':
+    case 'motion-pulse':
       return [{ id: 'tl', x: 0, y: 0, w: width, h: height }];
+    case 'palette-frame': {
+      const padX = Math.round(width * 0.068);
+      const padTop = Math.round(height * 0.048);
+      const padBottom = Math.round(height * 0.118);
+      return [
+        {
+          id: 'tl',
+          x: padX,
+          y: padTop,
+          w: Math.max(1, width - padX * 2),
+          h: Math.max(1, height - padTop - padBottom),
+        },
+      ];
+    }
     case 'eyes-banner': {
       const bandH = height * 0.24;
       const bandY = (height - bandH) / 2;
@@ -229,6 +255,27 @@ export function getQuadrantRects(
         { id: 'tl', x: 0, y: 0, w: width, h: height },
         { id: 'tr', x: 0, y: 0, w: width, h: height },
       ];
+    case 'palette-2x2': {
+      const padX = Math.round(width * 0.055);
+      const padTop = Math.round(height * 0.042);
+      const padBottom = Math.round(height * 0.105);
+      const g = Math.max(4, gap);
+      const innerW = Math.max(1, width - padX * 2 - g);
+      const innerH = Math.max(1, height - padTop - padBottom - g);
+      const wL = Math.max(1, innerW * layout.splitX);
+      const wR = Math.max(1, innerW - wL);
+      const hT = Math.max(1, innerH * layout.splitY);
+      const hB = Math.max(1, innerH - hT);
+      return [
+        { id: 'tl', x: padX, y: padTop, w: wL, h: hT },
+        { id: 'tr', x: padX + wL + g, y: padTop, w: wR, h: hT },
+        { id: 'bl', x: padX, y: padTop + hT + g, w: wL, h: hB },
+        { id: 'br', x: padX + wL + g, y: padTop + hT + g, w: wR, h: hB },
+      ];
+    }
+    case 'adaptive-2x2':
+    case 'focus-grid':
+    case 'motion-split':
     case 'kaleido-4':
     case '2x2':
     default:
@@ -281,6 +328,12 @@ export function getQuadrantAtPoint(
     case 'y2k-blush':
     case 'fisheye':
     case 'beat-zoom':
+    case 'auto-grade':
+    case 'palette-frame':
+    case 'face-spotlight':
+    case 'luma-glow':
+    case 'smart-mood':
+    case 'motion-pulse':
       return 'tl';
     case 'eyes-banner': {
       const bandH = height * 0.24;
@@ -352,9 +405,14 @@ export function getQuadrantAtPoint(
       if (frac < 2 / 3) return 'bl';
       return 'br';
     }
+    case 'luma-trio':
     case 'triple-hero':
       if (y < sy) return 'tl';
       return x < sx ? 'bl' : 'br';
+    case 'adaptive-2x2':
+    case 'focus-grid':
+    case 'motion-split':
+    case 'palette-2x2':
     case 'kaleido-4':
     case '2x2':
     default:
@@ -472,6 +530,52 @@ function buildFilterString(filter: FilterConfig): string {
   return parts.length > 0 ? parts.join(' ') : 'none';
 }
 
+function mergeFilterConfig(
+  base: FilterConfig,
+  delta: { brightness?: number; contrast?: number; saturation?: number; warmth?: number },
+): FilterConfig {
+  return {
+    ...base,
+    preset: base.preset === 'original' ? 'warm-lens' : base.preset,
+    brightness: Math.max(55, Math.min(155, base.brightness + (delta.brightness ?? 0))),
+    contrast: Math.max(55, Math.min(155, base.contrast + (delta.contrast ?? 0))),
+    saturation: Math.max(0, Math.min(200, base.saturation + (delta.saturation ?? 0))),
+    warmth: Math.max(-50, Math.min(90, base.warmth + (delta.warmth ?? 0))),
+  };
+}
+
+function mapSourcePointToRect(
+  px: number,
+  py: number,
+  sw: number,
+  sh: number,
+  rect: QuadrantRect,
+  q: QuadrantConfig,
+  anchors: FaceAnchors,
+): { x: number; y: number } {
+  const anchor = resolveAnchorPoint(q, anchors);
+  const { scale, reqW, reqH } = computeQuadrantScale(rect, sw, sh, q, anchors);
+  const drawW = sw * scale;
+  const drawH = sh * scale;
+  const halfVisX = reqW / (2 * drawW);
+  const halfVisY = reqH / (2 * drawH);
+  const srcCx = clampCropCenter(anchor.x + q.offsetX, halfVisX);
+  const srcCy = clampCropCenter(anchor.y + q.offsetY, halfVisY);
+
+  const fx = q.flipX ? -1 : 1;
+  const fy = q.flipY ? -1 : 1;
+  const lx = (px - srcCx) * drawW * fx;
+  const ly = (py - srcCy) * drawH * fy;
+  const rad = (q.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  return {
+    x: rect.x + rect.w / 2 + lx * cos - ly * sin,
+    y: rect.y + rect.h / 2 + lx * sin + ly * cos,
+  };
+}
+
 function clampCropCenter(target: number, halfVisibleNormalized: number): number {
   if (halfVisibleNormalized >= 0.5) return 0.5;
   return Math.max(halfVisibleNormalized, Math.min(1 - halfVisibleNormalized, target));
@@ -576,8 +680,9 @@ function drawSourceInClip(
   anchors: FaceAnchors,
   filterStr: string,
   rgbSplitStrength: number,
+  overrideAnchor?: { x: number; y: number },
 ): void {
-  const anchor = resolveAnchorPoint(q, anchors);
+  const anchor = overrideAnchor ?? resolveAnchorPoint(q, anchors);
   const { scale, reqW, reqH } = computeQuadrantScale(rect, sw, sh, q, anchors);
   const drawW = sw * scale;
   const drawH = sh * scale;
@@ -957,6 +1062,7 @@ export function renderFrame(
     highlightQuadrant?: QuadrantId | null;
     drawGuides?: boolean;
     timeSec?: number;
+    sceneStats?: SceneStats | null;
   },
 ): void {
   if (sw <= 0 || sh <= 0 || outputW <= 0 || outputH <= 0) return;
@@ -968,12 +1074,40 @@ export function renderFrame(
   const rgbStrength = layout.visualEffect === 'rgb-split' ? layout.effectStrength : 0;
   const radius = Math.max(0, layout.cornerRadius * scaleFactor);
   const t = options?.timeSec ?? 0;
+  const sceneStats = options?.sceneStats ?? DEFAULT_SCENE_STATS;
+  const adaptiveK = Math.max(0, Math.min(1, layout.effectStrength / 100));
 
   ctx.save();
 
   // Background fill (or blurred ambient video for cutout/card styles)
   if (mode === 'film-strip') {
     ctx.fillStyle = '#090808';
+    ctx.fillRect(0, 0, outputW, outputH);
+  } else if (mode === 'palette-frame' || mode === 'palette-2x2') {
+    // Rich gallery matte derived directly from the video's dominant dark tone
+    const bgGrad = ctx.createLinearGradient(0, 0, outputW * 0.2, outputH);
+    bgGrad.addColorStop(0, sceneStats.matteColor);
+    bgGrad.addColorStop(1, '#09090d');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, outputW, outputH);
+    // Subtle ambient top halo tinted with the live extracted accent color
+    ctx.save();
+    ctx.globalAlpha = 0.22 * adaptiveK;
+    const halo = ctx.createRadialGradient(
+      outputW * 0.5,
+      outputH * 0.28,
+      outputW * 0.04,
+      outputW * 0.5,
+      outputH * 0.35,
+      outputH * 0.65,
+    );
+    halo.addColorStop(0, sceneStats.accentColor);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, outputW, outputH);
+    ctx.restore();
+  } else if (mode === 'adaptive-2x2' || mode === 'luma-trio' || mode === 'motion-split') {
+    ctx.fillStyle = sceneStats.avgLuma < 0.38 ? sceneStats.accentColor : sceneStats.matteColor;
     ctx.fillRect(0, 0, outputW, outputH);
   } else if (mode === 'booth-4') {
     ctx.fillStyle = layout.dividerColor || '#fafaf9';
@@ -991,7 +1125,756 @@ export function renderFrame(
   const rects = getQuadrantRects(outputW, outputH, layout);
 
   // --- Special style renderers ---
-  if (mode === 'vhs-cam' || mode === 'kirakira' || mode === 'disposable' || mode === 'y2k-blush') {
+  if (mode === 'adaptive-2x2') {
+    const g = computeAutoGrade(sceneStats, adaptiveK);
+    const e = Math.max(0, Math.min(1, sceneStats.motionEnergy)) * adaptiveK;
+    const baseFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: g.brightness - 100,
+        contrast: g.contrast - 100 + e * 8,
+        saturation: g.saturation - 100,
+        warmth: g.warmth,
+      }),
+    );
+
+    // Subtle adaptive split breathing: shifts slightly toward face / motion so TL never cuts awkward
+    const faceOffX = anchors.detected ? (anchors.face.x - 0.5) * 0.14 : 0;
+    const faceOffY = anchors.detected ? (anchors.face.y - 0.45) * 0.12 : 0;
+    const motionShiftX = (sceneStats.motionCenter.x - 0.5) * e * 0.1;
+    const dynSplitX = Math.max(0.38, Math.min(0.62, layout.splitX + (faceOffX + motionShiftX) * adaptiveK));
+    const dynSplitY = Math.max(0.38, Math.min(0.62, layout.splitY + faceOffY * adaptiveK));
+    const dynRects = getQuadrantRects(outputW, outputH, {
+      ...layout,
+      layoutMode: '2x2',
+      splitX: dynSplitX,
+      splitY: dynSplitY,
+    });
+
+    // Dark/bright footage picks a contrasting palette-derived hairline seam
+    ctx.save();
+    ctx.fillStyle = sceneStats.avgLuma < 0.4 ? sceneStats.palette[3] : sceneStats.matteColor;
+    ctx.fillRect(0, 0, outputW, outputH);
+    ctx.restore();
+
+    for (const rect of dynRects) {
+      const baseQ = state.quadrants[rect.id];
+      const dynQ: QuadrantConfig =
+        rect.id === 'br'
+          ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.18) }
+          : rect.id === 'tr' || rect.id === 'bl'
+            ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.08) }
+            : baseQ;
+
+      ctx.save();
+      ctx.beginPath();
+      if (radius > 0) ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+      else ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      drawSourceInClip(
+        ctx,
+        source,
+        sw,
+        sh,
+        rect,
+        dynQ,
+        anchors,
+        baseFilter,
+        Math.max(rgbStrength, rect.id === 'br' ? e * 42 : 0),
+      );
+      ctx.restore();
+    }
+
+    // Gray-world color-cast neutralization wash across the grid
+    if (g.balanceAlpha > 0.008) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = g.balanceAlpha * 0.85;
+      ctx.fillStyle = `rgb(${Math.round(g.balanceRgb[0])}, ${Math.round(g.balanceRgb[1])}, ${Math.round(g.balanceRgb[2])})`;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+  } else if (mode === 'focus-grid') {
+    const g = computeAutoGrade(sceneStats, adaptiveK * 0.75);
+    const autoFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: g.brightness - 100,
+        contrast: g.contrast - 100,
+        saturation: g.saturation - 100,
+        warmth: g.warmth,
+      }),
+    );
+
+    // Build smart target coordinates for each quadrant (works even with NO face in the video!)
+    const dp0 = sceneStats.detailPoints[0] ?? { x: 0.35, y: 0.38, score: 0.5 };
+    const dp1 = sceneStats.detailPoints[1] ?? { x: 0.65, y: 0.42, score: 0.4 };
+    const dp2 = sceneStats.detailPoints[2] ?? { x: 0.5, y: 0.68, score: 0.3 };
+    const hs0 = sceneStats.hotspots[0];
+    const hs1 = sceneStats.hotspots[1];
+
+    // TR: face eyes if detected, else #1 high-detail spot
+    const trTarget = anchors.detected
+      ? anchors.eyes ?? anchors.face
+      : { x: dp0.x, y: dp0.y };
+    // BL: brightest real hotspot outside face, else #2 high-detail spot
+    const blTarget =
+      hs0 && (!anchors.detected || Math.hypot(hs0.x - anchors.face.x, hs0.y - anchors.face.y) > 0.16)
+        ? { x: hs0.x, y: hs0.y }
+        : { x: dp1.x, y: dp1.y };
+    // BR: #2 bright hotspot, else lips (if face detected) or #3 detail spot
+    const brTarget =
+      hs1 && Math.hypot(hs1.x - blTarget.x, hs1.y - blTarget.y) > 0.16
+        ? { x: hs1.x, y: hs1.y }
+        : anchors.detected
+          ? anchors.lips
+          : { x: dp2.x, y: dp2.y };
+
+    const targets: Record<QuadrantId, { x: number; y: number } | undefined> = {
+      tl: undefined,
+      tr: trTarget,
+      bl: blTarget,
+      br: brTarget,
+    };
+
+    ctx.save();
+    ctx.fillStyle = sceneStats.matteColor;
+    ctx.fillRect(0, 0, outputW, outputH);
+    ctx.restore();
+
+    for (const rect of rects) {
+      const q = state.quadrants[rect.id];
+      ctx.save();
+      ctx.beginPath();
+      if (radius > 0) ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+      else ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      drawSourceInClip(
+        ctx,
+        source,
+        sw,
+        sh,
+        rect,
+        q,
+        anchors,
+        autoFilter,
+        rgbStrength,
+        targets[rect.id],
+      );
+      ctx.restore();
+    }
+
+    // Minimalist live viewfinder corner ticks inside the 3 smart-locked tiles (subtle editorial cue)
+    ctx.save();
+    ctx.strokeStyle = sceneStats.accentColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = Math.max(1.5, 2.5 * scaleFactor);
+    const tick = 14 * scaleFactor;
+    const pad = 10 * scaleFactor;
+    for (const rect of rects) {
+      if (rect.id === 'tl') continue;
+      ctx.beginPath();
+      ctx.moveTo(rect.x + pad, rect.y + pad + tick);
+      ctx.lineTo(rect.x + pad, rect.y + pad);
+      ctx.lineTo(rect.x + pad + tick, rect.y + pad);
+      ctx.moveTo(rect.x + rect.w - pad - tick, rect.y + rect.h - pad);
+      ctx.lineTo(rect.x + rect.w - pad, rect.y + rect.h - pad);
+      ctx.lineTo(rect.x + rect.w - pad, rect.y + rect.h - pad - tick);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (mode === 'motion-split') {
+    const e = Math.max(0, Math.min(1, sceneStats.motionEnergy)) * adaptiveK;
+    // Crosshairs dynamically shift slightly toward where movement is happening
+    const dynSplitX = Math.max(
+      0.34,
+      Math.min(0.66, layout.splitX + (sceneStats.motionCenter.x - 0.5) * (0.14 + e * 0.14) * adaptiveK),
+    );
+    const dynSplitY = Math.max(
+      0.34,
+      Math.min(0.66, layout.splitY + (sceneStats.motionCenter.y - 0.5) * (0.12 + e * 0.12) * adaptiveK),
+    );
+    const dynGap = layout.gapPx + e * 10;
+    const dynRects = getQuadrantRects(outputW, outputH, {
+      ...layout,
+      layoutMode: '2x2',
+      splitX: dynSplitX,
+      splitY: dynSplitY,
+      gapPx: dynGap,
+    });
+
+    // Seam glow intensifies with live video's accent color as movement spikes
+    ctx.save();
+    ctx.fillStyle = e > 0.25 ? sceneStats.accentColor : sceneStats.matteColor;
+    ctx.fillRect(0, 0, outputW, outputH);
+    ctx.restore();
+
+    const dynFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        contrast: Math.round(e * 10),
+        saturation: Math.round(e * 14),
+      }),
+    );
+
+    for (const rect of dynRects) {
+      const baseQ = state.quadrants[rect.id];
+      const override = rect.id === 'tr' ? sceneStats.motionCenter : undefined;
+      const dynQ: QuadrantConfig =
+        rect.id === 'tr'
+          ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.22) }
+          : rect.id === 'br'
+            ? { ...baseQ, zoom: baseQ.zoom * (1 + e * 0.12) }
+            : baseQ;
+
+      ctx.save();
+      ctx.beginPath();
+      if (radius > 0) ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+      else ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      drawSourceInClip(
+        ctx,
+        source,
+        sw,
+        sh,
+        rect,
+        dynQ,
+        anchors,
+        dynFilter,
+        rect.id === 'tr' ? Math.max(rgbStrength, e * 62) : Math.max(rgbStrength, e * 22),
+        override,
+      );
+      ctx.restore();
+    }
+  } else if (mode === 'luma-trio') {
+    const mood = classifyMood(sceneStats, adaptiveK * 0.85);
+    const isLowLight = sceneStats.avgLuma < 0.36;
+    const trioFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: mood.brightness - 100,
+        contrast: mood.contrast - 100,
+        saturation: mood.saturation - 100,
+        warmth: mood.warmth,
+      }),
+    );
+
+    // Top hero height adapts slightly to scene brightness/composition
+    const dynSplitY = Math.max(0.46, Math.min(0.66, layout.splitY + (isLowLight ? 0.04 : -0.02) * adaptiveK));
+    const trioRects = getQuadrantRects(outputW, outputH, {
+      ...layout,
+      layoutMode: 'triple-hero',
+      splitY: dynSplitY,
+    });
+
+    ctx.save();
+    ctx.fillStyle = sceneStats.matteColor;
+    ctx.fillRect(0, 0, outputW, outputH);
+    ctx.restore();
+
+    const hs0 = sceneStats.hotspots[0];
+    const blOverride = isLowLight
+      ? anchors.eyes ?? sceneStats.detailPoints[0]
+      : undefined;
+    const brOverride = isLowLight
+      ? hs0
+        ? { x: hs0.x, y: hs0.y }
+        : sceneStats.detailPoints[1]
+      : undefined;
+
+    for (const rect of trioRects) {
+      const baseQ = state.quadrants[rect.id];
+      const override = rect.id === 'bl' ? blOverride : rect.id === 'br' ? brOverride : undefined;
+      const dynQ: QuadrantConfig =
+        isLowLight && rect.id === 'bl'
+          ? { ...baseQ, rotationDeg: 0, zoom: 1.9 }
+          : isLowLight && rect.id === 'br'
+            ? { ...baseQ, rotationDeg: 0, zoom: 2.2 }
+            : baseQ;
+
+      ctx.save();
+      ctx.beginPath();
+      if (radius > 0) ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+      else ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      drawSourceInClip(ctx, source, sw, sh, rect, dynQ, anchors, trioFilter, rgbStrength, override);
+      ctx.restore();
+    }
+
+    // Sleek live 3-color palette accent seam along the horizontal hero split
+    const seamY = trioRects[0].y + trioRects[0].h;
+    const seamH = Math.max(4, Math.round(7 * scaleFactor));
+    const segW = outputW / 3;
+    ctx.save();
+    ctx.fillStyle = sceneStats.palette[1];
+    ctx.fillRect(0, seamY - seamH / 2, segW, seamH);
+    ctx.fillStyle = sceneStats.palette[2];
+    ctx.fillRect(segW, seamY - seamH / 2, segW, seamH);
+    ctx.fillStyle = sceneStats.palette[3];
+    ctx.fillRect(segW * 2, seamY - seamH / 2, segW, seamH);
+    ctx.restore();
+  } else if (mode === 'palette-2x2') {
+    const g = computeAutoGrade(sceneStats, adaptiveK * 0.65);
+    const tileRadius = Math.max(8 * scaleFactor, radius);
+
+    // 4 distinct tone treatments pulled live from the video's palette
+    const tileLooks: Record<QuadrantId, { filter: FilterConfig; tint: string; alpha: number }> = {
+      tl: {
+        filter: mergeFilterConfig(state.filter, {
+          brightness: g.brightness - 100,
+          contrast: g.contrast - 100,
+          saturation: g.saturation - 100,
+          warmth: g.warmth,
+        }),
+        tint: sceneStats.palette[0],
+        alpha: 0,
+      },
+      tr: {
+        filter: mergeFilterConfig(state.filter, {
+          brightness: 4 * adaptiveK,
+          contrast: 12 * adaptiveK,
+          saturation: -18 * adaptiveK,
+          warmth: -14 * adaptiveK,
+        }),
+        tint: sceneStats.palette[1],
+        alpha: 0.22 * adaptiveK,
+      },
+      bl: {
+        filter: mergeFilterConfig(state.filter, {
+          brightness: 6 * adaptiveK,
+          contrast: 8 * adaptiveK,
+          saturation: 16 * adaptiveK,
+          warmth: 24 * adaptiveK,
+        }),
+        tint: sceneStats.accentColor,
+        alpha: 0.24 * adaptiveK,
+      },
+      br: {
+        filter: mergeFilterConfig(state.filter, {
+          brightness: 2 * adaptiveK,
+          contrast: 22 * adaptiveK,
+          saturation: -85 * adaptiveK,
+          warmth: 0,
+        }),
+        tint: sceneStats.palette[3],
+        alpha: 0.14 * adaptiveK,
+      },
+    };
+
+    for (const rect of rects) {
+      const look = tileLooks[rect.id];
+      const fStr = buildFilterString(look.filter);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.w, rect.h, tileRadius);
+      ctx.clip();
+      drawSourceInClip(ctx, source, sw, sh, rect, state.quadrants[rect.id], anchors, fStr, rgbStrength);
+
+      if (look.alpha > 0.01) {
+        ctx.globalCompositeOperation = 'soft-light';
+        ctx.globalAlpha = look.alpha;
+        ctx.fillStyle = look.tint;
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.w, rect.h, tileRadius);
+      ctx.strokeStyle = sceneStats.palette[3];
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = Math.max(1, 2 * scaleFactor);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Minimalist live 4-color palette swatch strip along the bottom matte margin
+    const bottomStart = rects[2].y + rects[2].h;
+    const barCenterY = bottomStart + (outputH - bottomStart) * 0.5;
+    const dotW = Math.round(outputW * 0.14);
+    const dotH = Math.round(24 * scaleFactor);
+    const dotGap = Math.round(14 * scaleFactor);
+    const totalW = dotW * 4 + dotGap * 3;
+    const startX = (outputW - totalW) / 2;
+
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const dx = startX + i * (dotW + dotGap);
+      ctx.fillStyle = sceneStats.palette[i];
+      ctx.beginPath();
+      ctx.roundRect(dx, barCenterY - dotH / 2, dotW, dotH, dotH / 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = Math.max(1, 1.5 * scaleFactor);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (mode === 'auto-grade') {
+    const g = computeAutoGrade(sceneStats, adaptiveK);
+    const adaptiveFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: g.brightness - 100,
+        contrast: g.contrast - 100,
+        saturation: g.saturation - 100,
+        warmth: g.warmth,
+      }),
+    );
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], state.quadrants.tl, anchors, adaptiveFilter, rgbStrength);
+    ctx.restore();
+
+    // Gray-world color-cast neutralization wash
+    if (g.balanceAlpha > 0.008) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = g.balanceAlpha;
+      ctx.fillStyle = `rgb(${Math.round(g.balanceRgb[0])}, ${Math.round(g.balanceRgb[1])}, ${Math.round(g.balanceRgb[2])})`;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+
+    // Gentle shadow lift when frame has heavy crushed blacks
+    if (g.shadowLift > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = g.shadowLift * 0.28;
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+
+    // Gentle highlight recovery when frame is partially blown out
+    if (g.highlightRecover > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = g.highlightRecover * 0.24;
+      ctx.fillStyle = '#d4d4d8';
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+  } else if (mode === 'palette-frame') {
+    const frame = rects[0];
+    const frameRadius = Math.max(12 * scaleFactor, radius);
+
+    // Subtle colored drop glow matched to the live extracted accent color
+    ctx.save();
+    ctx.shadowColor = sceneStats.accentColor;
+    ctx.shadowBlur = 42 * scaleFactor * adaptiveK;
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.roundRect(frame.x, frame.y, frame.w, frame.h, frameRadius);
+    ctx.fill();
+    ctx.restore();
+
+    // Slightly lifted, clean editorial contrast inside the gallery frame
+    const palFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: 2 * adaptiveK,
+        contrast: 6 * adaptiveK,
+        saturation: 4 * adaptiveK,
+      }),
+    );
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(frame.x, frame.y, frame.w, frame.h, frameRadius);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, frame, state.quadrants.tl, anchors, palFilter, rgbStrength);
+    ctx.restore();
+
+    // Crisp hairline border tinted softly with palette highlight
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(frame.x, frame.y, frame.w, frame.h, frameRadius);
+    ctx.strokeStyle = sceneStats.palette[3];
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = Math.max(1.5, 2.5 * scaleFactor);
+    ctx.stroke();
+    ctx.restore();
+
+    // Minimalist live 4-color cinema palette swatch bar below the frame
+    const barCenterY = frame.y + frame.h + (outputH - (frame.y + frame.h)) * 0.48;
+    const dotW = Math.round(outputW * 0.13);
+    const dotH = Math.round(28 * scaleFactor);
+    const dotGap = Math.round(16 * scaleFactor);
+    const totalW = dotW * 4 + dotGap * 3;
+    const startX = (outputW - totalW) / 2;
+
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const dx = startX + i * (dotW + dotGap);
+      ctx.fillStyle = sceneStats.palette[i];
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = 10 * scaleFactor;
+      ctx.beginPath();
+      ctx.roundRect(dx, barCenterY - dotH / 2, dotW, dotH, dotH / 2);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = Math.max(1, 1.5 * scaleFactor);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (mode === 'face-spotlight') {
+    const q = state.quadrants.tl;
+    const rect = rects[0];
+    const backlitDeficit = Math.max(0, sceneStats.bgLuma - sceneStats.faceLuma);
+    const dimDeficit = Math.max(0, 0.46 - sceneStats.faceLuma);
+    const boostStrength = Math.min(1, (backlitDeficit * 2.1 + dimDeficit * 1.45) * adaptiveK);
+    const bgDarken = Math.min(0.55, (0.14 + backlitDeficit * 0.85) * adaptiveK);
+
+    // Gently tame overall highlights when strongly backlit
+    const spotFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: Math.round(-backlitDeficit * 18 * adaptiveK + dimDeficit * 14 * adaptiveK),
+        contrast: Math.round(6 * adaptiveK),
+        warmth: Math.round(4 * adaptiveK),
+      }),
+    );
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rect, q, anchors, spotFilter, rgbStrength);
+    ctx.restore();
+
+    const facePt = mapSourcePointToRect(
+      anchors.detected ? anchors.face.x : 0.5,
+      anchors.detected ? anchors.face.y : 0.42,
+      sw,
+      sh,
+      rect,
+      q,
+      anchors,
+    );
+    const keyRadius = Math.max(
+      outputW * 0.34,
+      (anchors.detected ? anchors.faceHeight : 0.46) * outputH * 0.58,
+    );
+
+    // Soft ambient falloff darkening background outside the face so subject separates naturally
+    if (bgDarken > 0.02) {
+      ctx.save();
+      const falloff = ctx.createRadialGradient(
+        facePt.x,
+        facePt.y,
+        keyRadius * 0.48,
+        facePt.x,
+        facePt.y,
+        Math.max(outputW, outputH) * 0.78,
+      );
+      falloff.addColorStop(0, 'rgba(0,0,0,0)');
+      falloff.addColorStop(1, `rgba(0,0,0,${bgDarken.toFixed(3)})`);
+      ctx.fillStyle = falloff;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+
+    // Warm studio key-light fill locked to the actual face
+    if (boostStrength > 0.02) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = Math.min(0.85, 0.25 + boostStrength * 0.65);
+      const key = ctx.createRadialGradient(
+        facePt.x,
+        facePt.y,
+        keyRadius * 0.05,
+        facePt.x,
+        facePt.y,
+        keyRadius,
+      );
+      key.addColorStop(0, '#fff7ed');
+      key.addColorStop(0.55, '#ffedd5');
+      key.addColorStop(1, 'rgba(255,237,213,0)');
+      ctx.fillStyle = key;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = Math.min(0.28, boostStrength * 0.22);
+      const lift = ctx.createRadialGradient(
+        facePt.x,
+        facePt.y,
+        0,
+        facePt.x,
+        facePt.y,
+        keyRadius * 0.85,
+      );
+      lift.addColorStop(0, 'rgba(255, 244, 224, 0.8)');
+      lift.addColorStop(1, 'rgba(255, 244, 224, 0)');
+      ctx.fillStyle = lift;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+  } else if (mode === 'luma-glow') {
+    const q = state.quadrants.tl;
+    const rect = rects[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rect, q, anchors, filterStr, rgbStrength);
+    ctx.restore();
+
+    // Paint color-matched halation bloom & delicate star glints directly on real bright hotspots
+    for (let i = 0; i < sceneStats.hotspots.length; i++) {
+      const hs = sceneStats.hotspots[i];
+      const pt = mapSourcePointToRect(hs.x, hs.y, sw, sh, rect, q, anchors);
+      if (pt.x < -80 || pt.x > outputW + 80 || pt.y < -80 || pt.y > outputH + 80) continue;
+
+      const intensity = Math.max(0, Math.min(1, (hs.luma - 0.68) * 3.1)) * adaptiveK;
+      const haloR = (110 + intensity * 140) * scaleFactor;
+      const r = Math.min(255, Math.round(hs.r * 0.85 + 38));
+      const g = Math.min(255, Math.round(hs.g * 0.85 + 34));
+      const b = Math.min(255, Math.round(hs.b * 0.85 + 28));
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = intensity * 0.52;
+      const bloom = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, haloR);
+      bloom.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.95)`);
+      bloom.addColorStop(0.32, `rgba(${r}, ${g}, ${b}, 0.36)`);
+      bloom.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.fillStyle = bloom;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle diamond glint on top 3 strongest highlights
+      if (i < 3 && intensity > 0.35) {
+        const pulse = 0.72 + Math.sin(t * 2.1 + i * 1.9) * 0.28;
+        drawStarburst(
+          ctx,
+          pt.x,
+          pt.y,
+          (44 + intensity * 38) * scaleFactor * pulse,
+          t * 0.18 + i * 0.8,
+          intensity * 0.58 * pulse,
+        );
+      }
+    }
+  } else if (mode === 'smart-mood') {
+    const mood = classifyMood(sceneStats, adaptiveK);
+    const moodFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        brightness: mood.brightness - 100,
+        contrast: mood.contrast - 100,
+        saturation: mood.saturation - 100,
+        warmth: mood.warmth,
+      }),
+    );
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], state.quadrants.tl, anchors, moodFilter, rgbStrength);
+    ctx.restore();
+
+    // Adaptive color wash matching classified lighting mood
+    if (mood.tintAlpha > 0.005) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = mood.tintAlpha;
+      ctx.fillStyle = mood.tintHex;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+
+    // Subtle mood-matched ambient glow
+    if (mood.glow > 2) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = (mood.glow / 100) * 0.2;
+      const gGrad = ctx.createRadialGradient(
+        outputW * 0.5,
+        outputH * 0.42,
+        outputW * 0.06,
+        outputW * 0.5,
+        outputH * 0.42,
+        outputH * 0.65,
+      );
+      gGrad.addColorStop(0, mood.tintHex);
+      gGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+
+    // Mood-matched vignette & subtle analog grain (additive only when user hasn't forced none/custom)
+    if (mood.vignetteStrength > 2 && layout.visualEffect !== 'vignette') {
+      const s = Math.min(1, mood.vignetteStrength / 100);
+      ctx.save();
+      const vg = ctx.createRadialGradient(
+        outputW / 2,
+        outputH / 2,
+        Math.min(outputW, outputH) * 0.28,
+        outputW / 2,
+        outputH / 2,
+        Math.max(outputW, outputH) * 0.72,
+      );
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, `rgba(0,0,0,${(s * 0.58).toFixed(3)})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+    if (mood.grainStrength > 2 && layout.visualEffect !== 'film-grain') {
+      const s = Math.min(1, mood.grainStrength / 100);
+      ctx.save();
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.globalAlpha = s * 0.18;
+      const pat = getGrainPattern(ctx);
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fillRect(0, 0, outputW, outputH);
+      }
+      ctx.restore();
+    }
+  } else if (mode === 'motion-pulse') {
+    const e = Math.max(0, Math.min(1, sceneStats.motionEnergy)) * adaptiveK;
+    const baseQ = state.quadrants.tl;
+    const dynamicQ: QuadrantConfig = {
+      ...baseQ,
+      zoom: baseQ.zoom * (1 + e * 0.14),
+    };
+    const dynamicRgb = Math.max(rgbStrength, e * 68);
+    const dynamicFilter = buildFilterString(
+      mergeFilterConfig(state.filter, {
+        contrast: Math.round(e * 12),
+        saturation: Math.round(e * 14),
+      }),
+    );
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outputW, outputH);
+    ctx.clip();
+    drawSourceInClip(ctx, source, sw, sh, rects[0], dynamicQ, anchors, dynamicFilter, dynamicRgb);
+    ctx.restore();
+
+    // Subtle energy rim glow keyed to live video's extracted accent color
+    if (e > 0.06) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const rim = ctx.createRadialGradient(
+        outputW / 2,
+        outputH / 2,
+        Math.min(outputW, outputH) * 0.34,
+        outputW / 2,
+        outputH / 2,
+        Math.max(outputW, outputH) * 0.72,
+      );
+      rim.addColorStop(0, 'rgba(0,0,0,0)');
+      rim.addColorStop(1, sceneStats.accentColor);
+      ctx.globalAlpha = Math.min(0.42, e * 0.44);
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, 0, outputW, outputH);
+      ctx.restore();
+    }
+  } else if (mode === 'vhs-cam' || mode === 'kirakira' || mode === 'disposable' || mode === 'y2k-blush') {
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, outputW, outputH);
@@ -1547,7 +2430,13 @@ export function renderFrame(
     mode !== 'disposable' &&
     mode !== 'y2k-blush' &&
     mode !== 'fisheye' &&
-    mode !== 'beat-zoom'
+    mode !== 'beat-zoom' &&
+    mode !== 'auto-grade' &&
+    mode !== 'palette-frame' &&
+    mode !== 'face-spotlight' &&
+    mode !== 'luma-glow' &&
+    mode !== 'smart-mood' &&
+    mode !== 'motion-pulse'
   ) {
     const target = rects.find((r) => r.id === options.highlightQuadrant);
     if (target) {

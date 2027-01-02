@@ -97,6 +97,12 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'y2k-blush':
     case 'fisheye':
     case 'beat-zoom':
+    case 'auto-grade':
+    case 'palette-frame':
+    case 'face-spotlight':
+    case 'luma-glow':
+    case 'smart-mood':
+    case 'motion-pulse':
       return ['tl'];
     case 'triple-hero':
     case 'strip-3':
@@ -104,6 +110,7 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'strip-3-offset':
     case 'tri-arch':
     case 'enl-stack':
+    case 'luma-trio':
       return ['tl', 'bl', 'br'];
     case 'eye-lip-trio':
       return ['tl', 'tr', 'bl'];
@@ -111,6 +118,10 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
     case 'kaleido-4':
     case 'mosaic-5':
     case 'echo-bars':
+    case 'adaptive-2x2':
+    case 'focus-grid':
+    case 'motion-split':
+    case 'palette-2x2':
     case '2x2':
     default:
       return ['tl', 'tr', 'bl', 'br'];
@@ -118,7 +129,7 @@ export function getActiveQuadrantIds(mode: LayoutMode): QuadrantId[] {
 }
 
 export function getTwinPair(mode: LayoutMode): [QuadrantId, QuadrantId] | null {
-  if (mode === '2x2') return ['tr', 'bl'];
+  if (mode === '2x2' || mode === 'adaptive-2x2') return ['tr', 'bl'];
   if (mode === 'triple-hero') return ['bl', 'br'];
   return null;
 }
@@ -177,6 +188,7 @@ export interface VariationDefinition {
   description: string;
   accentGradient: string;
   swatchColor: string;
+  adaptive?: boolean;
   defaults: VariationSettings;
 }
 
@@ -254,6 +266,269 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
       quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
       linkLipTwins: true,
       filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'adaptive-2x2',
+    name: 'Smart 2×2',
+    shortTag: 'Adaptive',
+    description: '2×2 collage with live auto-grade, palette seam & motion-reactive zoom',
+    accentGradient: 'from-cyan-300 via-amber-300 to-zinc-900',
+    swatchColor: '#22d3ee',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'adaptive-2x2',
+        layoutMode: 'adaptive-2x2',
+        gapPx: 5,
+        dividerColor: '#ffffff',
+        effectStrength: 82,
+      }),
+      quadrants: cloneQuadrants(REFERENCE_QUADRANTS),
+      linkLipTwins: true,
+      filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'focus-grid',
+    name: 'Hotspot 2×2',
+    shortTag: 'Adaptive',
+    description: '2×2 that auto-crops the face plus real bright & high-detail spots',
+    accentGradient: 'from-amber-200 via-cyan-400 to-slate-900',
+    swatchColor: '#38bdf8',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'focus-grid',
+        layoutMode: 'focus-grid',
+        gapPx: 5,
+        dividerColor: '#09090d',
+        effectStrength: 85,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'eyes', zoom: 1.9, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'manual', zoom: 2.15, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        br: { anchorMode: 'manual', zoom: 2.25, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 105 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'motion-split',
+    name: 'Motion 2×2',
+    shortTag: 'Adaptive',
+    description: '2×2 where dividers breathe with motion & a tile tracks live action',
+    accentGradient: 'from-violet-400 via-fuchsia-400 to-cyan-500',
+    swatchColor: '#a78bfa',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'motion-split',
+        layoutMode: 'motion-split',
+        gapPx: 5,
+        dividerColor: '#09090d',
+        effectStrength: 85,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'manual', zoom: 2.05, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'lips', zoom: 1.95, offsetX: 0, offsetY: 0.02, rotationDeg: 90 },
+        br: { anchorMode: 'face', zoom: 1.95, offsetX: 0, offsetY: 0.02, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 106 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'luma-trio',
+    name: 'Luma Trio',
+    shortTag: 'Adaptive',
+    description: 'Hero + 2 collage that adapts bottom macro crops to scene lighting',
+    accentGradient: 'from-sky-300 via-indigo-400 to-amber-300',
+    swatchColor: '#60a5fa',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'luma-trio',
+        layoutMode: 'luma-trio',
+        splitY: 0.56,
+        gapPx: 5,
+        dividerColor: '#09090d',
+        effectStrength: 85,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.04, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'lips', zoom: 1.95, offsetX: 0, offsetY: 0.02, rotationDeg: -90 },
+        br: { anchorMode: 'lips', zoom: 1.95, offsetX: 0, offsetY: 0.02, rotationDeg: 90 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'palette-2x2',
+    name: 'Mood 2×2',
+    shortTag: 'Adaptive',
+    description: 'Gallery 2×2 with 4 tone variations pulled live from your video',
+    accentGradient: 'from-teal-300 via-amber-300 to-rose-400',
+    swatchColor: '#2dd4bf',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'palette-2x2',
+        layoutMode: 'palette-2x2',
+        gapPx: 10,
+        cornerRadius: 16,
+        effectStrength: 88,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        tr: { anchorMode: 'eyes', zoom: 1.9, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+        bl: { anchorMode: 'lips', zoom: 2.0, offsetX: 0, offsetY: 0.02, rotationDeg: -90 },
+        br: { anchorMode: 'face', zoom: 1.95, offsetX: 0, offsetY: 0.02, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'auto-grade',
+    name: 'Auto Grade',
+    shortTag: 'Adaptive',
+    description: 'Analyzes histogram, white balance & face exposure live',
+    accentGradient: 'from-emerald-300 via-cyan-400 to-sky-700',
+    swatchColor: '#22d3ee',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'auto-grade',
+        layoutMode: 'auto-grade',
+        effectStrength: 82,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'palette-frame',
+    name: 'Palette Frame',
+    shortTag: 'Adaptive',
+    description: 'Extracts 4 live dominant colors into a gallery matte & bar',
+    accentGradient: 'from-amber-200 via-teal-400 to-slate-900',
+    swatchColor: '#2dd4bf',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'palette-frame',
+        layoutMode: 'palette-frame',
+        effectStrength: 85,
+        cornerRadius: 22,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 105 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'face-spotlight',
+    name: 'Face Light',
+    shortTag: 'Adaptive',
+    description: 'Balances backlit or dim faces against background light',
+    accentGradient: 'from-amber-200 via-rose-300 to-zinc-900',
+    swatchColor: '#fde68a',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'face-spotlight',
+        layoutMode: 'face-spotlight',
+        effectStrength: 80,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'luma-glow',
+    name: 'Luma Glow',
+    shortTag: 'Adaptive',
+    description: 'Tracks real bright highlights & adds color-matched halation',
+    accentGradient: 'from-yellow-100 via-amber-300 to-orange-700',
+    swatchColor: '#fcd34d',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'luma-glow',
+        layoutMode: 'luma-glow',
+        effectStrength: 78,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 106 },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'smart-mood',
+    name: 'Smart Mood',
+    shortTag: 'Adaptive',
+    description: 'Auto-detects Night, Golden, Cool, Daylight or Flat footage',
+    accentGradient: 'from-sky-300 via-indigo-400 to-amber-400',
+    swatchColor: '#818cf8',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'smart-mood',
+        layoutMode: 'smart-mood',
+        effectStrength: 85,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values },
+      overlay: { ...NO_OVERLAY },
+    },
+  },
+  {
+    id: 'motion-pulse',
+    name: 'Motion Pulse',
+    shortTag: 'Adaptive',
+    description: 'Reacts to real movement with dynamic zoom, glow & RGB fringe',
+    accentGradient: 'from-cyan-300 via-violet-500 to-fuchsia-700',
+    swatchColor: '#a78bfa',
+    adaptive: true,
+    defaults: {
+      layout: makeLayout({
+        presetId: 'motion-pulse',
+        layoutMode: 'motion-pulse',
+        effectStrength: 80,
+      }),
+      quadrants: makeQuadrants({
+        tl: { anchorMode: 'full', zoom: 1.0, offsetX: 0, offsetY: 0, rotationDeg: 0 },
+      }),
+      linkLipTwins: false,
+      filter: { ...FILTER_PRESETS.original.values, contrast: 106, saturation: 106 },
       overlay: { ...NO_OVERLAY },
     },
   },
@@ -940,6 +1215,17 @@ export const VARIATION_PRESETS: VariationDefinition[] = [
 
 export const LAYOUT_MODE_OPTIONS: Array<{ id: LayoutMode; label: string }> = [
   { id: '2x2', label: '2×2' },
+  { id: 'adaptive-2x2', label: 'Smart2×2' },
+  { id: 'focus-grid', label: 'Spot2×2' },
+  { id: 'motion-split', label: 'Move2×2' },
+  { id: 'luma-trio', label: 'LumaTrio' },
+  { id: 'palette-2x2', label: 'Mood2×2' },
+  { id: 'auto-grade', label: 'AutoGrade' },
+  { id: 'palette-frame', label: 'Palette' },
+  { id: 'face-spotlight', label: 'FaceLight' },
+  { id: 'luma-glow', label: 'LumaGlow' },
+  { id: 'smart-mood', label: 'SmartMood' },
+  { id: 'motion-pulse', label: 'Motion' },
   { id: 'enl-stack', label: 'E-N-L' },
   { id: 'eyes-banner', label: 'Eye Bar' },
   { id: 'eye-lip-trio', label: '2E+Lip' },

@@ -32,6 +32,12 @@ import {
   getActiveQuadrantIds,
   getTwinPair,
 } from '../presets/frame2x2';
+import {
+  classifyMood,
+  computeAutoGrade,
+  isAdaptiveLayoutMode,
+  type SceneStats,
+} from '../engine/sceneAnalyzer';
 
 interface ControlSidebarProps {
   state: EditorState;
@@ -39,6 +45,7 @@ interface ControlSidebarProps {
   activeVariationModified: boolean;
   activeQuadrant: QuadrantId;
   trackerStatus: TrackerStatus;
+  sceneStats: SceneStats | null;
   onSelectQuadrant: (id: QuadrantId) => void;
   onUpdateQuadrant: (id: QuadrantId, patch: Partial<QuadrantConfig>) => void;
   onToggleLinkLipTwins: () => void;
@@ -124,6 +131,7 @@ export function ControlSidebar({
   activeVariationModified,
   activeQuadrant,
   trackerStatus,
+  sceneStats,
   onSelectQuadrant,
   onUpdateQuadrant,
   onToggleLinkLipTwins,
@@ -145,6 +153,7 @@ export function ControlSidebar({
   const q = state.quadrants[safeActiveQuadrant];
   const twinPair = getTwinPair(state.layout.layoutMode);
   const isLipTwin = twinPair ? twinPair.includes(safeActiveQuadrant) : false;
+  const isAdaptive = isAdaptiveLayoutMode(state.layout.layoutMode);
   const activeVariation =
     VARIATION_PRESETS.find((v) => v.id === activeVariationId) ?? VARIATION_PRESETS[0];
 
@@ -537,6 +546,106 @@ export function ControlSidebar({
 
         {activeTab === 'look' && (
           <div className="space-y-5">
+            {/* Live Adaptive Scene Readout (shown only for adaptive filters) */}
+            {isAdaptive && (
+              <div className="space-y-3 rounded-xl border border-cyan-400/30 bg-cyan-400/[0.06] p-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
+                      Adaptive Analysis
+                    </span>
+                  </div>
+                  <span className="rounded bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-cyan-200">
+                    LIVE
+                  </span>
+                </div>
+
+                {sceneStats && sceneStats.sampled ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <div className="rounded-lg bg-black/30 px-2.5 py-1.5">
+                        <span className="text-zinc-500">Exposure</span>
+                        <div className="font-mono font-semibold text-zinc-100">
+                          {Math.round(sceneStats.avgLuma * 100)}%
+                          {state.layout.layoutMode === 'auto-grade' && (
+                            <span className="ml-1 text-cyan-300">
+                              {(() => {
+                                const b = Math.round(
+                                  computeAutoGrade(sceneStats, state.layout.effectStrength / 100)
+                                    .brightness - 100,
+                                );
+                                return `(${b >= 0 ? '+' : ''}${b}%)`;
+                              })()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-black/30 px-2.5 py-1.5">
+                        <span className="text-zinc-500">Face vs BG</span>
+                        <div className="font-mono font-semibold text-zinc-100">
+                          {Math.round(sceneStats.faceLuma * 100)}% / {Math.round(sceneStats.bgLuma * 100)}%
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-black/30 px-2.5 py-1.5">
+                        <span className="text-zinc-500">Color Cast</span>
+                        <div className="font-mono font-semibold text-zinc-100">
+                          {Math.abs(sceneStats.tempBias) < 0.05
+                            ? 'Neutral'
+                            : sceneStats.tempBias > 0
+                              ? `Warm +${Math.round(sceneStats.tempBias * 100)}`
+                              : `Cool ${Math.round(sceneStats.tempBias * 100)}`}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-black/30 px-2.5 py-1.5">
+                        <span className="text-zinc-500">Motion</span>
+                        <div className="font-mono font-semibold text-zinc-100">
+                          {Math.round(sceneStats.motionEnergy * 100)}%
+                        </div>
+                      </div>
+                    </div>
+
+                    {state.layout.layoutMode === 'smart-mood' && (
+                      <div className="rounded-lg bg-black/30 px-2.5 py-1.5 text-[10px]">
+                        <span className="font-semibold text-cyan-200">
+                          {classifyMood(sceneStats, state.layout.effectStrength / 100).label}
+                        </span>
+                        <p className="mt-0.5 text-zinc-400">
+                          {classifyMood(sceneStats, state.layout.effectStrength / 100).reason}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[10px] text-zinc-400">Scene Palette</span>
+                      <div className="flex items-center gap-1.5">
+                        {sceneStats.palette.map((hex, idx) => (
+                          <span
+                            key={`${hex}-${idx}`}
+                            title={hex.toUpperCase()}
+                            className="h-4 w-6 rounded-md ring-1 ring-white/25"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-zinc-400">Scanning current video frame…</p>
+                )}
+
+                <SliderRow
+                  label="Adaptive Strength"
+                  value={state.layout.effectStrength}
+                  display={`${state.layout.effectStrength}%`}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onChange={(effectStrength) => onUpdateLayout({ effectStrength })}
+                />
+              </div>
+            )}
+
             {/* Variation quick switcher */}
             <div className="space-y-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">

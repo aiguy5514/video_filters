@@ -22,6 +22,7 @@ import {
   isVariationModified,
 } from './presets/frame2x2';
 import { FaceAnchorTracker, seekVideo, smoothAnchors } from './engine/faceTracker';
+import type { SceneStats } from './engine/sceneAnalyzer';
 import { exportVideo, isLikelyMobileDevice, type ExportProgress, type ExportResult } from './engine/exporter';
 import { UploadDropzone } from './components/UploadDropzone';
 import { PreviewCanvas } from './components/PreviewCanvas';
@@ -100,6 +101,7 @@ export function App() {
   const [renderTick, setRenderTick] = useState(0);
 
   const [trackerStatus, setTrackerStatus] = useState<TrackerStatus>('idle');
+  const [sceneStats, setSceneStats] = useState<SceneStats | null>(null);
   const trackerRef = useRef<FaceAnchorTracker | null>(null);
   const anchorsRef = useRef<FaceAnchors>({ ...DEFAULT_FALLBACK_ANCHORS });
   const lockedAnchorsRef = useRef<FaceAnchors>({ ...DEFAULT_FALLBACK_ANCHORS });
@@ -648,6 +650,7 @@ export function App() {
                   layout: { ...prev.layout, splitX, splitY },
                 }))
               }
+              onSceneStats={setSceneStats}
               renderTick={renderTick}
             />
 
@@ -683,6 +686,7 @@ export function App() {
             activeVariationModified={activeVariationModified}
             activeQuadrant={activeQuadrant}
             trackerStatus={trackerStatus}
+            sceneStats={sceneStats}
             onSelectQuadrant={setActiveQuadrant}
             onUpdateQuadrant={handleUpdateQuadrant}
             onToggleLinkLipTwins={() =>

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Lock, Move } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, Move, Sparkles } from 'lucide-react';
 import type {
   EditorState,
   FaceAnchors,
@@ -13,6 +13,12 @@ import {
   renderFrame,
   screenDeltaToOffsetDelta,
 } from '../engine/compositor';
+import {
+  SceneAnalyzer,
+  formatAdaptiveSummary,
+  isAdaptiveLayoutMode,
+  type SceneStats,
+} from '../engine/sceneAnalyzer';
 
 interface PreviewCanvasProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -29,6 +35,7 @@ interface PreviewCanvasProps {
   onZoomQuadrant: (id: QuadrantId, deltaZoom: number) => void;
   onResetQuadrant: (id: QuadrantId) => void;
   onUpdateSplit: (splitX: number, splitY: number) => void;
+  onSceneStats?: (stats: SceneStats | null) => void;
   renderTick: number;
 }
 
@@ -54,10 +61,15 @@ export function PreviewCanvas({
   onZoomQuadrant,
   onResetQuadrant,
   onUpdateSplit,
+  onSceneStats,
   renderTick,
 }: PreviewCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const analyzerRef = useRef<SceneAnalyzer | null>(null);
+  const lastStatsReportMsRef = useRef(0);
+  const lastModeRef = useRef(state.layout.layoutMode);
+  const [previewSceneStats, setPreviewSceneStats] = useState<SceneStats | null>(null);
   const [hoveredQuadrant, setHoveredQuadrant] = useState<QuadrantId | null>(null);
   const [draggingMode, setDraggingMode] = useState<'none' | 'pan' | 'split'>('none');
 
@@ -97,6 +109,40 @@ export function PreviewCanvas({
       canvas.height = previewDims.height;
     }
 
+    const mode = state.layout.layoutMode;
+    const isAdaptive = isAdaptiveLayoutMode(mode);
+    let sceneStats: SceneStats | null = null;
+
+    if (mode !== lastModeRef.current) {
+      lastModeRef.current = mode;
+      analyzerRef.current?.reset();
+      lastStatsReportMsRef.current = 0;
+      if (!isAdaptive) {
+        setPreviewSceneStats(null);
+        onSceneStats?.(null);
+      }
+    }
+
+    if (isAdaptive) {
+      if (!analyzerRef.current) {
+        analyzerRef.current = new SceneAnalyzer();
+      }
+      sceneStats = analyzerRef.current.analyze(
+        video,
+        videoMeta.width,
+        videoMeta.height,
+        anchorsRef.current,
+        video.currentTime || 0,
+      );
+      const now = performance.now();
+      if (now - lastStatsReportMsRef.current > 180 || lastStatsReportMsRef.current === 0) {
+        lastStatsReportMsRef.current = now;
+        const snapshot: SceneStats = { ...sceneStats };
+        setPreviewSceneStats(snapshot);
+        onSceneStats?.(snapshot);
+      }
+    }
+
     renderFrame(
       ctx,
       video,
@@ -112,6 +158,7 @@ export function PreviewCanvas({
           : null,
         drawGuides: state.showGuides || draggingMode === 'split',
         timeSec: video.currentTime || 0,
+        sceneStats,
       },
     );
   }, [
@@ -126,6 +173,7 @@ export function PreviewCanvas({
     draggingMode,
     activeQuadrant,
     cropUnlocked,
+    onSceneStats,
   ]);
 
   useEffect(() => {
@@ -291,6 +339,21 @@ export function PreviewCanvas({
   };
 
   const aspectStyle = `${previewDims.width} / ${previewDims.height}`;
+  const isAdaptiveMode = isAdaptiveLayoutMode(state.layout.layoutMode);
+  const liveBadge = useMemo(() => {
+    if (!isAdaptiveMode || !previewSceneStats) return null;
+    return {
+      summary: formatAdaptiveSummary(
+        state.layout.layoutMode,
+        previewSceneStats,
+        state.layout.effectStrength,
+      ),
+      palette:
+        state.layout.layoutMode === 'palette-frame' || state.layout.layoutMode === 'palette-2x2'
+          ? previewSceneStats.palette
+          : [],
+    };
+  }, [isAdaptiveMode, previewSceneStats, state.layout.layoutMode, state.layout.effectStrength]);
   const displayQuadrant = cropUnlocked ? hoveredQuadrant : null;
   const activeMeta = displayQuadrant ? state.quadrants[displayQuadrant] : null;
 
@@ -334,8 +397,27 @@ export function PreviewCanvas({
           }`}
         />
 
+        {/* Live preview-only adaptive readout pill (never rendered into exported video) */}
+        {liveBadge && isAdaptiveLayoutMode(state.layout.layoutMode) && (
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex max-w-[calc(100%-20px)] items-center gap-1.5 rounded-full border border-cyan-400/35 bg-black/75 px-2.5 py-1 text-[10px] font-medium text-cyan-100 backdrop-blur-md">
+            <Sparkles className="h-3 w-3 shrink-0 text-cyan-300" />
+            {liveBadge.palette.length > 0 && (
+              <span className="flex shrink-0 items-center gap-1">
+                {liveBadge.palette.map((hex, i) => (
+                  <span
+                    key={`${hex}-${i}`}
+                    className="h-2.5 w-2.5 rounded-full ring-1 ring-white/30"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </span>
+            )}
+            <span className="truncate">{liveBadge.summary}</span>
+          </div>
+        )}
+
         {/* Desktop hover pill */}
-        {activeMeta && displayQuadrant && (
+        {activeMeta && displayQuadrant && !isAdaptiveLayoutMode(state.layout.layoutMode) && (
           <div className="pointer-events-none absolute left-3 top-3 hidden items-center gap-1.5 rounded-full border border-amber-400/35 bg-black/75 px-2.5 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-md lg:flex">
             <span className="font-bold text-amber-400">{BADGE_LABELS[displayQuadrant]}</span>
             <span className="capitalize text-zinc-200">{activeMeta.anchorMode}</span>

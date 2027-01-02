@@ -26,6 +26,128 @@ function MiniLayoutIcon({
     gapPx > 0 ? { backgroundColor: dividerColor } : { backgroundColor: 'rgba(255,255,255,0.2)' };
 
   switch (mode) {
+    case 'adaptive-2x2':
+      return (
+        <div className="grid h-10 w-7 grid-cols-[1.15fr_0.85fr] grid-rows-[0.9fr_1.1fr] gap-[1.5px] overflow-hidden rounded-md bg-cyan-300/80 p-[1.5px] ring-1 ring-cyan-300/70">
+          <div className="bg-gradient-to-br from-cyan-300 to-sky-700" />
+          <div className="bg-gradient-to-bl from-amber-300 to-rose-500" />
+          <div className="bg-gradient-to-tr from-amber-200 to-orange-600" />
+          <div className="bg-gradient-to-tl from-emerald-300 to-zinc-800" />
+        </div>
+      );
+    case 'focus-grid':
+      return (
+        <div className="grid h-10 w-7 grid-cols-2 grid-rows-2 gap-[1.5px] overflow-hidden rounded-md bg-slate-900 p-[1.5px] ring-1 ring-cyan-300/70">
+          <div className="bg-gradient-to-br from-sky-300 to-slate-700" />
+          <div className="relative bg-gradient-to-bl from-amber-200 to-orange-700">
+            <span className="absolute right-[2px] top-[2px] h-[3px] w-[3px] rounded-full bg-white" />
+          </div>
+          <div className="relative bg-gradient-to-tr from-cyan-300 to-teal-800">
+            <span className="absolute left-[2px] bottom-[2px] h-[3px] w-[3px] rounded-full bg-cyan-100" />
+          </div>
+          <div className="relative bg-gradient-to-tl from-rose-300 to-zinc-900">
+            <span className="absolute right-[2px] bottom-[2px] h-[3px] w-[3px] rounded-full bg-amber-200" />
+          </div>
+        </div>
+      );
+    case 'motion-split':
+      return (
+        <div className="grid h-10 w-7 grid-cols-[0.82fr_1.18fr] grid-rows-[1.15fr_0.85fr] gap-[2px] overflow-hidden rounded-md bg-fuchsia-400 p-[1.5px] ring-1 ring-cyan-300/70">
+          <div className="bg-gradient-to-br from-violet-400 to-indigo-900" />
+          <div className="bg-gradient-to-tr from-cyan-300 to-fuchsia-600" />
+          <div className="bg-gradient-to-br from-rose-400 to-zinc-900" />
+          <div className="bg-gradient-to-tl from-amber-300 to-violet-800" />
+        </div>
+      );
+    case 'luma-trio':
+      return (
+        <div className="flex h-10 w-7 flex-col overflow-hidden rounded-md bg-slate-950 p-[1.5px] ring-1 ring-cyan-300/70">
+          <div className="h-[54%] bg-gradient-to-br from-sky-300 via-indigo-400 to-slate-800" />
+          <div className="flex h-[2px] w-full">
+            <span className="flex-1 bg-sky-400" />
+            <span className="flex-1 bg-amber-300" />
+            <span className="flex-1 bg-rose-300" />
+          </div>
+          <div className="grid flex-1 grid-cols-2 gap-[1.5px] pt-[1px]">
+            <div className="bg-gradient-to-tr from-indigo-400 to-sky-700" />
+            <div className="bg-gradient-to-tl from-amber-300 to-orange-700" />
+          </div>
+        </div>
+      );
+    case 'palette-2x2':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[2px] overflow-hidden rounded-md bg-slate-900 p-[2px] ring-1 ring-cyan-300/70">
+          <div className="grid flex-1 grid-cols-2 grid-rows-2 gap-[1.5px]">
+            <div className="rounded-[1px] bg-gradient-to-br from-zinc-300 to-zinc-700" />
+            <div className="rounded-[1px] bg-gradient-to-bl from-cyan-300 to-sky-800" />
+            <div className="rounded-[1px] bg-gradient-to-tr from-amber-300 to-orange-600" />
+            <div className="rounded-[1px] bg-gradient-to-tl from-zinc-100 to-zinc-900" />
+          </div>
+          <div className="flex h-[3.5px] items-center justify-center gap-[1.5px]">
+            <span className="h-[2.5px] w-[3.5px] rounded-full bg-slate-600" />
+            <span className="h-[2.5px] w-[3.5px] rounded-full bg-cyan-400" />
+            <span className="h-[2.5px] w-[3.5px] rounded-full bg-amber-300" />
+            <span className="h-[2.5px] w-[3.5px] rounded-full bg-rose-200" />
+          </div>
+        </div>
+      );
+    case 'auto-grade':
+      return (
+        <div className="relative flex h-10 w-7 flex-col justify-end gap-[2px] overflow-hidden rounded-md bg-gradient-to-br from-emerald-400 via-cyan-500 to-sky-900 p-[3px] ring-1 ring-cyan-300/60">
+          <div className="flex items-end gap-[1.5px] h-5">
+            <span className="h-[35%] flex-1 rounded-t-[1px] bg-white/75" />
+            <span className="h-[75%] flex-1 rounded-t-[1px] bg-white" />
+            <span className="h-[100%] flex-1 rounded-t-[1px] bg-white/95" />
+            <span className="h-[55%] flex-1 rounded-t-[1px] bg-white/75" />
+          </div>
+          <span className="h-[1px] w-full bg-white/50" />
+        </div>
+      );
+    case 'palette-frame':
+      return (
+        <div className="flex h-10 w-7 flex-col gap-[2.5px] overflow-hidden rounded-md bg-slate-900 p-[2.5px] ring-1 ring-cyan-300/60">
+          <div className={`flex-1 rounded-[2px] bg-gradient-to-br ${accentGradient}`} />
+          <div className="flex h-[5px] items-center justify-center gap-[1.5px]">
+            <span className="h-[3.5px] w-[4px] rounded-full bg-slate-700" />
+            <span className="h-[3.5px] w-[4px] rounded-full bg-teal-400" />
+            <span className="h-[3.5px] w-[4px] rounded-full bg-amber-300" />
+            <span className="h-[3.5px] w-[4px] rounded-full bg-rose-200" />
+          </div>
+        </div>
+      );
+    case 'face-spotlight':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-zinc-950 ring-1 ring-cyan-300/60">
+          <div className="h-6 w-6 rounded-full bg-gradient-to-b from-amber-100 via-amber-300/70 to-transparent blur-[1px]" />
+          <span className="absolute h-2.5 w-2.5 rounded-full border border-white/80" />
+        </div>
+      );
+    case 'luma-glow':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-amber-500/70 via-orange-900 to-zinc-950 ring-1 ring-cyan-300/60">
+          <span className="absolute left-[4px] top-[7px] h-3.5 w-3.5 rounded-full bg-yellow-100/90 blur-[2px]" />
+          <span className="absolute bottom-[8px] right-[5px] h-2.5 w-2.5 rounded-full bg-amber-200/85 blur-[1.5px]" />
+          <span className="absolute left-[7px] top-[10px] h-1.5 w-1.5 rounded-full bg-white" />
+        </div>
+      );
+    case 'smart-mood':
+      return (
+        <div className="relative flex h-10 w-7 flex-col overflow-hidden rounded-md ring-1 ring-cyan-300/60">
+          <div className="h-1/2 bg-gradient-to-br from-indigo-500 to-sky-400" />
+          <div className="h-1/2 bg-gradient-to-tr from-amber-400 to-rose-400" />
+          <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold text-white drop-shadow">
+            AI
+          </span>
+        </div>
+      );
+    case 'motion-pulse':
+      return (
+        <div className="relative flex h-10 w-7 items-center justify-center overflow-hidden rounded-md bg-gradient-to-tr from-zinc-950 via-violet-600/80 to-cyan-400 ring-1 ring-cyan-300/60">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 text-white drop-shadow" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path d="M2 12h4l3-7 4 14 3-7h6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+      );
     case 'enl-stack':
       return (
         <div className="flex h-10 w-7 flex-col gap-[1.5px] overflow-hidden rounded-md bg-black p-[1px] ring-1 ring-white/25">
@@ -355,7 +477,13 @@ export function VariationCarousel({
                       />
                     )}
                   </div>
-                  <span className="text-[10px] text-zinc-500">{preset.shortTag}</span>
+                  <span
+                    className={`text-[10px] ${
+                      preset.adaptive ? 'font-medium text-cyan-300' : 'text-zinc-500'
+                    }`}
+                  >
+                    {preset.shortTag}
+                  </span>
                 </div>
               </button>
             );

@@ -25,7 +25,18 @@ export type LayoutMode =
   | 'eye-lip-trio'
   | 'beat-zoom'
   | 'mosaic-5'
-  | 'echo-bars';
+  | 'echo-bars'
+  | 'auto-grade'
+  | 'palette-frame'
+  | 'face-spotlight'
+  | 'luma-glow'
+  | 'smart-mood'
+  | 'motion-pulse'
+  | 'adaptive-2x2'
+  | 'focus-grid'
+  | 'motion-split'
+  | 'luma-trio'
+  | 'palette-2x2';
 
 export type VisualEffect = 'none' | 'vignette' | 'film-grain' | 'rgb-split';
 

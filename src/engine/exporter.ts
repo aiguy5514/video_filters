@@ -10,6 +10,7 @@ import {
 import type { EditorState, FaceAnchors, VideoMetadata } from '../types/editor';
 import { getOutputDimensions, renderFrame } from './compositor';
 import { FaceAnchorTracker, smoothAnchors } from './faceTracker';
+import { SceneAnalyzer, isAdaptiveLayoutMode, type SceneStats } from './sceneAnalyzer';
 
 export type ExportEngineKind = 'webcodecs-mp4' | 'mediarecorder';
 
@@ -209,6 +210,8 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
   }
 
   let currentAnchors: FaceAnchors = { ...lockedAnchors };
+  let currentSceneStats: SceneStats | null = null;
+  const sceneAnalyzer = isAdaptiveLayoutMode(state.layout.layoutMode) ? new SceneAnalyzer() : null;
   let framesProcessed = 0;
   let lastTrackTime = -1;
   let startWall = performance.now();
@@ -248,6 +251,10 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
           }
         }
 
+        if (sceneAnalyzer) {
+          currentSceneStats = sceneAnalyzer.analyze(srcCanvas, sw, sh, currentAnchors, timeSec);
+        }
+
         renderFrame(
           outCtx,
           srcCanvas,
@@ -257,7 +264,7 @@ async function exportWithMediabunny(args: InternalExportArgs): Promise<ExportRes
           currentAnchors,
           width,
           height,
-          { timeSec },
+          { timeSec, sceneStats: currentSceneStats },
         );
 
         framesProcessed += 1;
@@ -485,6 +492,8 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
   let rafId = 0;
   let rvfcId: number | null = null;
   let currentAnchors = { ...lockedAnchors };
+  let currentSceneStats: SceneStats | null = null;
+  const sceneAnalyzer = isAdaptiveLayoutMode(state.layout.layoutMode) ? new SceneAnalyzer() : null;
   let lastTrackTime = 0;
   let framesPushed = 0;
   const startWall = performance.now();
@@ -532,6 +541,16 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
       }
     }
 
+    if (sceneAnalyzer) {
+      currentSceneStats = sceneAnalyzer.analyze(
+        hiddenVideo,
+        videoMeta.width,
+        videoMeta.height,
+        currentAnchors,
+        t,
+      );
+    }
+
     renderFrame(
       ctx,
       hiddenVideo,
@@ -541,7 +560,7 @@ async function exportWithMediaRecorder(args: InternalExportArgs): Promise<Export
       currentAnchors,
       width,
       height,
-      { timeSec: t },
+      { timeSec: t, sceneStats: currentSceneStats },
     );
     if (supportsManualPush) {
       videoTrack.requestFrame?.();
